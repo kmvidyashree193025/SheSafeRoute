@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#3b185f" />
+  <title>Offline · SheSafe Route</title>
+  <style>
+    :root {
+      --purple-950: #210c38;
+      --purple-800: #3b185f;
+      --pink-500: #ec4899;
+      --pink-100: #fdebf3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: linear-gradient(155deg, var(--purple-950), var(--purple-800) 65%, #6a217a);
+      color: #ffffff;
+    }
+    .card {
+      width: min(440px, 100%);
+      background: #ffffff;
+      color: #1f1430;
+      border-radius: 22px;
+      padding: 2rem 1.6rem;
+      text-align: center;
+      box-shadow: 0 24px 55px rgba(15, 6, 28, 0.35);
+    }
+    .icon {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 1rem;
+      border-radius: 18px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--pink-500), #7c3aed);
+      color: #fff;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: 1.45rem;
+      color: var(--purple-800);
+    }
+    p {
+      margin: 0 0 1.25rem;
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: #5d516e;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3b185f, #6b2fa8);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .helpline {
+      margin-top: 1.35rem;
+      padding: 0.85rem;
+      border-radius: 12px;
+      background: var(--pink-100);
+      font-size: 0.82rem;
+      color: var(--purple-800);
+    }
+    .helpline strong { display: block; margin-bottom: 0.25rem; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <path d="M9 12l2 2 4-4" />
+      </svg>
+    </div>
+    <h1>You are currently offline</h1>
+    <p>
+      SheSafe Route couldn't load fresh map data because there is no internet connection right now.
+      Once you reconnect, your saved reports and route comparisons will resume automatically.
+    </p>
+    <button type="button" class="btn" onclick="window.location.reload()">Try Reconnecting</button>
+    <div class="helpline">
+      <strong>Need immediate help? (Works without internet)</strong>
+      Call <b>112</b> (Emergency) · <b>1091</b> / <b>181</b> (Women Helpline)
+    </div>
+  </main>
+</body>
+</html>

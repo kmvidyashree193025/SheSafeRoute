@@ -1,0 +1,63 @@
+{
+  "name": "SheSafe Route",
+  "short_name": "SheSafe",
+  "description": "Not Just SOS — Your Journey. Your Safety. Your Choice. Compare the fastest route with a potentially safer community-informed route.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#2f124f",
+  "theme_color": "#3b185f",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["navigation", "lifestyle", "utilities"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Explore Safety Map",
+      "short_name": "Map",
+      "description": "Compare fastest and safest routes on the interactive map",
+      "url": "./#map-section",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Report an Area",
+      "short_name": "Report",
+      "description": "Submit a lighting, safe shop, or safety report",
+      "url": "./#report-section",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

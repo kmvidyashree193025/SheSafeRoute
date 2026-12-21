@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generate SheSafe Route PNG Icons (192x192 &amp; 512x512)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #faf7fd;
+      color: #2f124f;
+      margin: 0;
+      padding: 2rem 1rem;
+      display: grid;
+      place-items: center;
+    }
+    .box {
+      max-width: 720px;
+      width: 100%;
+      background: #fff;
+      border: 1px solid #e7dff0;
+      border-radius: 18px;
+      padding: 1.5rem;
+      box-shadow: 0 12px 30px rgba(47, 18, 79, 0.08);
+    }
+    h1 { margin: 0 0 0.4rem; font-size: 1.35rem; }
+    p { margin: 0 0 1.2rem; color: #5d516e; font-size: 0.92rem; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+    .card {
+      border: 1px solid #e7dff0;
+      border-radius: 12px;
+      padding: 0.9rem;
+      text-align: center;
+      background: #faf7fd;
+    }
+    canvas { width: 112px; height: 112px; border-radius: 20px; box-shadow: 0 6px 16px rgba(47,18,79,0.18); }
+    .maskable { border-radius: 50%; }
+    button {
+      margin-top: 0.65rem;
+      background: #3b185f;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-all {
+      width: 100%;
+      padding: 0.8rem 1rem;
+      font-size: 0.96rem;
+      background: linear-gradient(135deg, #3b185f, #ec4899);
+    }
+    small { display: block; color: #7f7391; margin-top: 0.35rem; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>SheSafe Route — One-Click PNG Icon Exporter</h1>
+    <p>
+      Click <strong>Download All 3 PNG Icons</strong> below and save them inside your project's
+      <code>icons/</code> folder before deploying to Vercel. This guarantees exact
+      <code>192×192</code> and <code>512×512</code> PNG dimensions required by Android Chrome.
+    </p>
+    <div class="grid">
+      <div class="card">
+        <canvas id="c192" width="192" height="192"></canvas>
+        <small>icon-192.png (192×192)</small>
+        <button onclick="download('c192', 'icon-192.png')">Download</button>
+      </div>
+      <div class="card">
+        <canvas id="c512" width="512" height="512"></canvas>
+        <small>icon-512.png (512×512)</small>
+        <button onclick="download('c512', 'icon-512.png')">Download</button>
+      </div>
+      <div class="card">
+        <canvas id="cmask" width="512" height="512" class="maskable"></canvas>
+        <small>icon-maskable-512.png (512×512)</small>
+        <button onclick="download('cmask', 'icon-maskable-512.png')">Download</button>
+      </div>
+    </div>
+    <button class="btn-all" onclick="downloadAll()">Download All 3 PNG Icons</button>
+  </div>
+
+  <script>
+    function drawIcon(canvasId, size, maskable) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, size, size);
+
+      // Background gradient
+      const bg = ctx.createLinearGradient(0, 0, size, size);
+      bg.addColorStop(0, "#2f124f");
+      bg.addColorStop(1, "#6b2fa8");
+      ctx.fillStyle = bg;
+
+      if (maskable) {
+        ctx.fillRect(0, 0, size, size);
+      } else {
+        const r = size * 0.218;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, size, size, r);
+        ctx.fill();
+      }
+
+      // Soft-pink halo glow
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size * (maskable ? 0.31 : 0.36), 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(236, 72, 153, 0.18)";
+      ctx.fill();
+
+      // Shield path scaled to safe area
+      const scale = maskable ? 0.80 : 1.0;
+      ctx.save();
+      ctx.translate(size / 2, size / 2);
+      ctx.scale((size / 512) * scale, (size / 512) * scale);
+      ctx.translate(-256, -256);
+
+      const sg = ctx.createLinearGradient(120, 96, 390, 424);
+      sg.addColorStop(0, "#ec4899");
+      sg.addColorStop(1, "#a855f7");
+      ctx.beginPath();
+      ctx.moveTo(256, 96);
+      ctx.lineTo(390, 142);
+      ctx.lineTo(390, 244);
+      ctx.bezierCurveTo(390, 330, 332, 396, 256, 424);
+      ctx.bezierCurveTo(180, 396, 122, 330, 122, 244);
+      ctx.lineTo(122, 142);
+      ctx.closePath();
+      ctx.fillStyle = sg;
+      ctx.fill();
+      ctx.lineWidth = 18;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      // White checkmark / route path
+      ctx.beginPath();
+      ctx.moveTo(196, 252);
+      ctx.lineTo(238, 296);
+      ctx.lineTo(322, 204);
+      ctx.lineWidth = 28;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      // Safe green route dot
+      ctx.beginPath();
+      ctx.arc(322, 204, 22, 0, Math.PI * 2);
+      ctx.fillStyle = "#4ade80";
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function download(canvasId, filename) {
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = document.getElementById(canvasId).toDataURL("image/png");
+      link.click();
+    }
+
+    function downloadAll() {
+      download("c192", "icon-192.png");
+      setTimeout(() => download("c512", "icon-512.png"), 250);
+      setTimeout(() => download("cmask", "icon-maskable-512.png"), 500);
+    }
+
+    drawIcon("c192", 192, false);
+    drawIcon("c512", 512, false);
+    drawIcon("cmask", 512, true);
+  </script>
+</body>
+</html>
