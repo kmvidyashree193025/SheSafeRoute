@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="SheSafe Route – Not Just SOS. A women's safety-based navigation web app comparing fastest and potentially safer community-informed routes." />
+  <title>SheSafe Route – Not Just SOS</title>
+
+  <!-- Google Fonts (graceful system fallback if offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS for Interactive Maps -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Skip link for keyboard accessibility -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Top Navigation Bar -->
+  <header class="site-header" id="top">
+    <div class="container nav-container">
+      <a href="#home" class="brand" aria-label="SheSafe Route Home">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>SheSafe <span>Route</span></strong>
+          <small>Not Just SOS</small>
+        </span>
+      </a>
+
+      <nav class="main-nav" id="main-nav" aria-label="Primary navigation">
+        <a href="#home" class="nav-link active">Home</a>
+        <a href="#map-section" class="nav-link">Explore Map</a>
+        <a href="#report-section" class="nav-link">Report an Area</a>
+        <a href="#dashboard-section" class="nav-link">Dashboard</a>
+        <a href="#about-section" class="nav-link">About Us</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="btn-icon-pill" id="open-ai-settings-btn" title="Optional Gemini API settings" aria-label="Optional Gemini API settings">
+          <span class="dot-status" id="ai-nav-dot"></span>
+          <span class="hide-xs">AI Companion</span>
+        </button>
+        <button type="button" class="btn btn-outline-light btn-sm" id="auth-btn">Sign In</button>
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="main-nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero / Home Section -->
+    <section class="hero" id="home">
+      <div class="hero-glow hero-glow-1" aria-hidden="true"></div>
+      <div class="hero-glow hero-glow-2" aria-hidden="true"></div>
+
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill-badge">
+            <span class="badge-dot"></span>
+            Community-Informed Safety Navigation · Demo Mode Ready
+          </div>
+          <h1>
+            SheSafe <span>Route</span>
+            <small class="hero-subtitle">Not Just SOS</small>
+          </h1>
+          <p class="hero-tagline">Your Journey. Your Safety. Your Choice.</p>
+          <p class="hero-description">
+            Most map apps only optimize for the shortest minutes. SheSafe Route helps you compare the
+            <strong>fastest route</strong> with a <strong>potentially safer alternative</strong> using
+            community-reported streetlights, safe shops, crowded stretches, isolated zones, and risk alerts.
+          </p>
+
+          <!-- Prominent Route Search Card -->
+          <form class="search-card" id="route-search-form" novalidate>
+            <div class="search-fields">
+              <div class="field-group">
+                <label for="start-location">
+                  <span class="pin-dot start-dot"></span> Starting Location
+                </label>
+                <div class="input-with-icon">
+                  <input
+                    type="text"
+                    id="start-location"
+                    name="startLocation"
+                    list="location-options"
+                    value="College"
+                    placeholder="e.g., College"
+                    autocomplete="off"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button type="button" class="swap-btn" id="swap-locations-btn" title="Swap starting location and destination" aria-label="Swap starting location and destination">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                  <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                </svg>
+              </button>
+
+              <div class="field-group">
+                <label for="end-location">
+                  <span class="pin-dot end-dot"></span> Destination
+                </label>
+                <div class="input-with-icon">
+                  <input
+                    type="text"
+                    id="end-location"
+                    name="endLocation"
+                    list="location-options"
+                    value="PG / Hostel"
+                    placeholder="e.g., PG / Hostel"
+                    autocomplete="off"
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+
+            <datalist id="location-options">
+              <option value="College"></option>
+              <option value="PG / Hostel"></option>
+              <option value="Metro Station"></option>
+              <option value="Market Square"></option>
+              <option value="Bus Stand"></option>
+              <option value="Library Gate"></option>
+              <option value="Tech Park"></option>
+            </datalist>
+
+            <div class="search-actions">
+              <button type="submit" class="btn btn-primary btn-lg" id="find-routes-btn">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="M21 21l-4.35-4.35" />
+                </svg>
+                Find Safe Routes
+              </button>
+              <button type="button" class="btn btn-soft" id="load-demo-btn">
+                Try Demo: College → PG / Hostel
+              </button>
+            </div>
+            <p class="search-helper" id="search-helper-text">
+              Pick from preset campus landmarks or click on the map below to inspect and report areas.
+            </p>
+          </form>
+
+          <div class="hero-stats">
+            <div class="mini-stat">
+              <strong id="hero-total-reports">0</strong>
+              <span>Community &amp; Sample Reports</span>
+            </div>
+            <div class="mini-stat">
+              <strong class="text-safe" id="hero-safe-count">0</strong>
+              <span>Safe Places &amp; Lights</span>
+            </div>
+            <div class="mini-stat">
+              <strong class="text-risk" id="hero-risk-count">0</strong>
+              <span>Caution &amp; Risk Alerts</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Beautiful Interactive Map Preview Card -->
+        <div class="hero-preview">
+          <div class="preview-card">
+            <div class="preview-header">
+              <span class="preview-chip">Live Preview · Fictional Demo Data</span>
+              <span class="preview-route-label">College → PG / Hostel</span>
+            </div>
+
+            <div class="preview-svg-wrap" aria-label="Illustrated comparison preview showing a red fastest route passing risk markers and a green safer route passing safe markers">
+              <svg viewBox="0 0 420 270" class="preview-map-svg" role="img">
+                <!-- Stylized Map Background -->
+                <rect width="420" height="270" rx="16" fill="#f7f2fb" />
+                <!-- City Blocks -->
+                <rect x="24" y="24" width="90" height="58" rx="10" fill="#efe6f8" />
+                <rect x="136" y="24" width="120" height="58" rx="10" fill="#f1ecf6" />
+                <rect x="278" y="24" width="118" height="58" rx="10" fill="#efe6f8" />
+                <rect x="24" y="104" width="90" height="62" rx="10" fill="#f1ecf6" />
+                <rect x="136" y="104" width="120" height="62" rx="10" fill="#eae0f4" />
+                <rect x="278" y="104" width="118" height="62" rx="10" fill="#f1ecf6" />
+                <rect x="24" y="188" width="110" height="58" rx="10" fill="#efe6f8" />
+                <rect x="156" y="188" width="108" height="58" rx="10" fill="#f1ecf6" />
+                <rect x="286" y="188" width="110" height="58" rx="10" fill="#efe6f8" />
+
+                <!-- Background Minor Roads -->
+                <path d="M0 93 H420 M0 177 H420 M125 0 V270 M267 0 V270" stroke="#ffffff" stroke-width="10" />
+
+                <!-- Fastest Route (Red Dashed) -->
+                <path
+                  d="M62 204 L125 177 L125 93 L267 93 L358 64"
+                  fill="none"
+                  stroke="#ef4444"
+                  stroke-width="5"
+                  stroke-dasharray="9 7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+
+                <!-- Safest Route (Green Solid) -->
+                <path
+                  d="M62 204 L125 224 L267 224 L267 177 L358 177 L358 64"
+                  fill="none"
+                  stroke="#16a34a"
+                  stroke-width="6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+
+                <!-- Sample Markers on Fastest Route -->
+                <g transform="translate(125, 132)">
+                  <circle r="11" fill="#f59e0b" stroke="#fff" stroke-width="2.5" />
+                  <text y="4" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">!</text>
+                </g>
+                <g transform="translate(200, 93)">
+                  <circle r="11" fill="#ef4444" stroke="#fff" stroke-width="2.5" />
+                  <text y="4" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">×</text>
+                </g>
+
+                <!-- Sample Markers on Safest Route -->
+                <g transform="translate(194, 224)">
+                  <circle r="11" fill="#16a34a" stroke="#fff" stroke-width="2.5" />
+                  <text y="4" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">✓</text>
+                </g>
+                <g transform="translate(314, 177)">
+                  <circle r="11" fill="#16a34a" stroke="#fff" stroke-width="2.5" />
+                  <text y="4" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">✓</text>
+                </g>
+
+                <!-- Start Pin (College) -->
+                <g transform="translate(62, 204)">
+                  <circle r="14" fill="#3b185f" stroke="#fff" stroke-width="3" />
+                  <text y="4" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">A</text>
+                </g>
+                <rect x="28" y="224" width="68" height="22" rx="11" fill="#3b185f" />
+                <text x="62" y="239" text-anchor="middle" fill="#fff" font-size="10" font-weight="600">College</text>
+
+                <!-- End Pin (PG / Hostel) -->
+                <g transform="translate(358, 64)">
+                  <circle r="14" fill="#ec4899" stroke="#fff" stroke-width="3" />
+                  <text y="4" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">B</text>
+                </g>
+                <rect x="315" y="24" width="84" height="22" rx="11" fill="#be185d" />
+                <text x="357" y="39" text-anchor="middle" fill="#fff" font-size="10" font-weight="600">PG / Hostel</text>
+              </svg>
+            </div>
+
+            <div class="preview-comparison">
+              <div class="preview-pill preview-pill-red">
+                <span>Fastest</span>
+                <strong id="preview-fast-meta">1.3 km · 16 min</strong>
+                <small id="preview-fast-score">Safety: --/100</small>
+              </div>
+              <div class="preview-pill preview-pill-green">
+                <span>Safest Suggested</span>
+                <strong id="preview-safe-meta">1.6 km · 20 min</strong>
+                <small id="preview-safe-score">Safety: --/100</small>
+              </div>
+            </div>
+
+            <a href="#map-section" class="btn btn-primary btn-block" id="jump-to-map-btn">
+              Open Interactive Map Comparison
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why SheSafe Route is Different -->
+    <section class="section section-tint" id="why-different">
+      <div class="container">
+        <div class="section-heading">
+          <span class="eyebrow">Why Not Just SOS?</span>
+          <h2>Prevention before panic. Informed choices on every street.</h2>
+          <p>
+            Emergency SOS buttons are vital — but they only help <em>after</em> something goes wrong.
+            SheSafe Route focuses on helping women evaluate route conditions <em>before</em> stepping out.
+          </p>
+        </div>
+
+        <div class="difference-grid">
+          <article class="feature-card">
+            <div class="feature-icon icon-purple">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 6v6l4 2" />
+              </svg>
+            </div>
+            <h3>Time vs. Safety Visibility</h3>
+            <p>See both the shortest path and the better-lit, higher-footfall alternative side by side—including the exact extra minutes tradeoff.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon icon-green">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18h6" />
+                <path d="M10 22h4" />
+                <path d="M12 2a7 7 0 0 0-4 12.74c.56.45.88 1.13.94 1.85L9 18h6l.06-1.41c.06-.72.38-1.4.94-1.85A7 7 0 0 0 12 2z" />
+              </svg>
+            </div>
+            <h3>Street-Level Safe Anchors</h3>
+            <p>Routes near open safe shops, 24×7 pharmacies, working streetlights, and active public spaces receive transparent positive scores.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon icon-red">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </div>
+            <h3>Risk &amp; Lighting Penalties</h3>
+            <p>Poorly lit alleys, isolated stretches, broken footpaths, and harassment-reported zones reduce a route's score and display clear warnings.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon icon-pink">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <circle cx="12" cy="11" r="2.5" />
+              </svg>
+            </div>
+            <h3>Moderated &amp; Privacy-First</h3>
+            <p>Unverified submissions enter review before being treated as confirmed facts, and personal identifying information is never published.</p>
+          </article>
+        </div>
+
+        <div class="comparison-strip">
+          <div class="compare-col compare-old">
+            <h4>Standard Navigation Apps</h4>
+            <ul>
+              <li>Optimizes mainly for shortest distance or traffic speed</li>
+              <li>Treats unlit alleys the same as busy main roads</li>
+              <li>Relies on reactive SOS alerts after trouble begins</li>
+            </ul>
+          </div>
+          <div class="compare-col compare-new">
+            <h4>SheSafe Route – Not Just SOS</h4>
+            <ul>
+              <li>Compares Fastest (Red) vs. Safest Suggested (Green)</li>
+              <li>Explains every score factor transparently out of 100</li>
+              <li>No AI or paid API required — optional Gemini briefing included</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Map & Route Comparison Section -->
+    <section class="section" id="map-section">
+      <div class="container">
+        <div class="section-heading section-heading-row">
+          <div>
+            <span class="eyebrow">Explore Map &amp; Route Comparison</span>
+            <h2>Compare Fastest vs. Safest Suggested Route</h2>
+            <p>Click any marker to read report details, or click anywhere on the map to select coordinates for a new report.</p>
+          </div>
+          <div class="data-mode-badge" id="storage-mode-badge">
+            <span class="dot-status dot-amber"></span>
+            Demo Storage (Local)
+          </div>
+        </div>
+
+        <!-- Map Toolbar & Filters -->
+        <div class="map-toolbar">
+          <div class="filter-group" role="group" aria-label="Filter map markers">
+            <button type="button" class="chip active" data-map-filter="all">All Markers</button>
+            <button type="button" class="chip chip-safe" data-map-filter="safe">Safe Places (Green)</button>
+            <button type="button" class="chip chip-caution" data-map-filter="caution">Poor Lighting / Footpath (Yellow)</button>
+            <button type="button" class="chip chip-risk" data-map-filter="risk">Risk Reports (Red)</button>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-sm btn-soft" id="pick-on-map-btn" aria-pressed="false">
+              + Click Map to Report
+            </button>
+            <button type="button" class="btn btn-sm btn-outline" id="reset-map-view-btn">
+              Fit Route View
+            </button>
+          </div>
+        </div>
+
+        <div class="map-layout">
+          <!-- Left: Leaflet Map -->
+          <div class="map-wrapper">
+            <div class="map-canvas" id="shesafe-map" aria-label="Interactive OpenStreetMap safety navigation map"></div>
+            <div class="map-fallback hidden" id="map-fallback">
+              <h3>Map Tiles Unavailable</h3>
+              <p>We could not load OpenStreetMap tiles right now (check your internet connection). Route comparison and scoring continue to work normally on the right.</p>
+            </div>
+            <div class="map-legend" aria-label="Map marker legend">
+              <span><i class="legend-dot dot-red"></i> Harassment / Isolated</span>
+              <span><i class="legend-dot dot-yellow"></i> Poor Lighting / Broken Footpath</span>
+              <span><i class="legend-dot dot-green"></i> Safe Shop / Streetlight / Crowded</span>
+              <span><i class="legend-line line-red"></i> Fastest Route</span>
+              <span><i class="legend-line line-green"></i> Safest Route</span>
+            </div>
+            <div class="sample-banner">
+              <strong>Demo Notice:</strong> Pre-loaded campus route markers are <em>fictional sample data</em> created for demonstration. Any reports you submit appear immediately with an unverified review label.
+            </div>
+          </div>
+
+          <!-- Right: Route Comparison Panel -->
+          <aside class="comparison-panel" aria-live="polite">
+            <div class="panel-route-summary">
+              <div>
+                <small class="muted-label">Active Journey</small>
+                <h3 id="active-route-title">College → PG / Hostel</h3>
+              </div>
+              <span class="tradeoff-pill" id="route-tradeoff-pill">+4 min safer</span>
+            </div>
+
+            <!-- Route 1: Fastest Route (Red) -->
+            <div class="route-card route-fastest" id="fastest-route-card">
+              <div class="route-card-header">
+                <div>
+                  <span class="route-tag tag-red">Route 1 · Fastest</span>
+                  <h4 id="fast-route-name">Via Back Lane Shortcut</h4>
+                </div>
+                <div class="score-ring score-low" id="fast-score-ring">
+                  <strong id="fast-safety-score">--</strong>
+                  <span>/100</span>
+                </div>
+              </div>
+              <div class="route-metrics">
+                <div><small>Distance</small><strong id="fast-distance">--</strong></div>
+                <div><small>Est. Walk</small><strong id="fast-time">--</strong></div>
+                <div><small>Alerts</small><strong class="text-risk" id="fast-alert-count">--</strong></div>
+              </div>
+              <p class="route-note" id="fast-route-summary">Loading route analysis...</p>
+              <ul class="factor-list" id="fast-factor-list"></ul>
+            </div>
+
+            <!-- Route 2: Safest Route (Green) -->
+            <div class="route-card route-safest" id="safest-route-card">
+              <div class="route-card-header">
+                <div>
+                  <span class="route-tag tag-green">Route 2 · Safest Suggested</span>
+                  <h4 id="safe-route-name">Via Main Avenue &amp; Market Square</h4>
+                </div>
+                <div class="score-ring score-high" id="safe-score-ring">
+                  <strong id="safe-safety-score">--</strong>
+                  <span>/100</span>
+                </div>
+              </div>
+              <div class="route-metrics">
+                <div><small>Distance</small><strong id="safe-distance">--</strong></div>
+                <div><small>Est. Walk</small><strong id="safe-time">--</strong></div>
+                <div><small>Safe Anchors</small><strong class="text-safe" id="safe-anchor-count">--</strong></div>
+              </div>
+              <div class="score-bar-wrap" aria-hidden="true">
+                <div class="score-bar-fill" id="safe-score-bar" style="width: 0%"></div>
+              </div>
+              <p class="route-note" id="safe-route-summary">Loading route analysis...</p>
+              <h5 class="why-title">Why this route received its score:</h5>
+              <ul class="factor-list" id="safe-factor-list"></ul>
+            </div>
+
+            <!-- Mandatory Safety Disclaimer -->
+            <div class="disclaimer-box" role="note">
+              <strong>Important Safety Disclaimer:</strong>
+              No route is guaranteed safe. Safety scores are calculated from available community reports and fictional demo data, and may not reflect current real-world lighting, crowd, or safety conditions. Always stay alert and trust your judgment.
+            </div>
+
+            <!-- Optional Gemini API Feature: AI Safety Briefing -->
+            <div class="ai-companion-box" id="ai-briefing-panel">
+              <div class="ai-box-header">
+                <div>
+                  <span class="ai-badge">Optional Gemini API Feature</span>
+                  <h4>Smart Route Safety Briefing</h4>
+                </div>
+                <button type="button" class="btn-link-sm" id="configure-ai-inline-btn">Settings</button>
+              </div>
+              <p class="ai-box-desc">
+                Core routing needs <strong>zero AI</strong>. Optionally generate a calm, plain-language night-travel summary of these exact route reports using Gemini (<code>gemini-4-hydrogen</code>) or a local rule-based preview.
+              </p>
+              <div class="ai-box-actions">
+                <button type="button" class="btn btn-purple btn-sm" id="generate-briefing-btn">
+                  Generate Safety Briefing
+                </button>
+                <span class="ai-mode-label" id="ai-mode-label">Mode: Local Preview</span>
+              </div>
+              <div class="ai-output hidden" id="ai-briefing-output"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Report an Area Section -->
+    <section class="section section-tint" id="report-section">
+      <div class="container">
+        <div class="section-heading">
+          <span class="eyebrow">Community Reporting</span>
+          <h2>Report an Area</h2>
+          <p>
+            Help others make better-informed journeys by reporting lighting, safe shops, crowded stretches, or safety concerns.
+            Reports are moderated before being shown as verified facts.
+          </p>
+        </div>
+
+        <div class="report-layout">
+          <form class="report-card" id="report-form" novalidate>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="report-location-name">Location Name <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="report-location-name"
+                  name="locationName"
+                  placeholder="e.g., East Gate Service Lane"
+                  maxlength="80"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="report-category">Report Category <span class="req">*</span></label>
+                <select id="report-category" name="category" required>
+                  <option value="">Select a category...</option>
+                  <option value="Poor Street Lighting">Poor Street Lighting (Yellow)</option>
+                  <option value="Harassment Report">Harassment Report (Red)</option>
+                  <option value="Isolated Area">Isolated Area (Red)</option>
+                  <option value="Broken Footpath">Broken Footpath (Yellow)</option>
+                  <option value="Safe Shop">Safe Shop (Green)</option>
+                  <option value="Working Streetlight">Working Streetlight (Green)</option>
+                  <option value="Crowded Public Area">Crowded Public Area (Green)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-counter">
+                <label for="report-description">Description <span class="req">*</span></label>
+                <span class="char-counter" id="desc-char-counter">0 / 400</span>
+              </div>
+              <textarea
+                id="report-description"
+                name="description"
+                rows="4"
+                maxlength="400"
+                placeholder="Describe lighting, foot traffic, or sidewalk condition objectively (e.g., 'Two streetlamps near the corner stay off after 7:30 PM'). Do NOT include names, phone numbers, or flat numbers."
+                required
+              ></textarea>
+              <p class="privacy-hint">
+                Privacy protection: Phone numbers, emails, and identifying details are automatically masked before saving.
+              </p>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="report-lat">Map Latitude <span class="req">*</span></label>
+                <input type="number" step="0.00001" id="report-lat" name="lat" placeholder="Click map to fill" required />
+              </div>
+              <div class="form-group">
+                <label for="report-lng">Map Longitude <span class="req">*</span></label>
+                <input type="number" step="0.00001" id="report-lng" name="lng" placeholder="Click map to fill" required />
+              </div>
+            </div>
+
+            <div class="location-pick-bar">
+              <button type="button" class="btn btn-sm btn-soft" id="pick-location-jump-btn">Pick on Map</button>
+              <button type="button" class="btn btn-sm btn-outline" id="use-map-center-btn">Use Map Center</button>
+              <button type="button" class="btn btn-sm btn-outline" id="use-gps-btn">Use My Location</button>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="report-sensitive" />
+              <span>
+                <strong>Sensitive / Privacy-Protected Report</strong> — Hide exact details in public popups and display a moderated safety summary only.
+              </span>
+            </label>
+
+            <!-- Optional Gemini AI Draft Triage -->
+            <div class="triage-bar">
+              <button type="button" class="btn btn-sm btn-outline-purple" id="ai-triage-btn">
+                Check Draft with AI (Privacy &amp; Category)
+              </button>
+              <span class="triage-hint">Optional Gemini helper — also runs local privacy checks offline.</span>
+            </div>
+            <div class="triage-result hidden" id="ai-triage-result" role="status"></div>
+
+            <div class="form-error hidden" id="report-form-error" role="alert"></div>
+
+            <div class="submit-row">
+              <button type="submit" class="btn btn-primary btn-lg" id="submit-report-btn">
+                Submit Community Report
+              </button>
+              <button type="reset" class="btn btn-outline">Clear Form</button>
+            </div>
+          </form>
+
+          <!-- Reporting Guidelines Sidebar -->
+          <aside class="guidelines-card">
+            <h3>How Moderation Keeps Data Reliable</h3>
+            <ul class="check-list">
+              <li>
+                <strong>Pending Review First</strong>
+                <span>Every new submission starts as <em>Pending Verification</em> and carries reduced weight until reviewed.</span>
+              </li>
+              <li>
+                <strong>Zero Personal Information</strong>
+                <span>Never submit names, phone numbers, vehicle plates, photos of individuals, or hostel room numbers.</span>
+              </li>
+              <li>
+                <strong>Objective Observations</strong>
+                <span>Focus on physical conditions (broken lamp, open pharmacy, quiet stretch) and time of day.</span>
+              </li>
+              <li>
+                <strong>Instant Map &amp; Score Demo</strong>
+                <span>Submitting near the College → PG / Hostel route lets you test live route recalculation immediately.</span>
+              </li>
+            </ul>
+
+            <div class="category-legend-box">
+              <h4>Marker Color Guide</h4>
+              <div class="mini-legend"><i class="legend-dot dot-red"></i> Harassment Report, Isolated Area</div>
+              <div class="mini-legend"><i class="legend-dot dot-yellow"></i> Poor Street Lighting, Broken Footpath</div>
+              <div class="mini-legend"><i class="legend-dot dot-green"></i> Safe Shop, Working Streetlight, Crowded Area</div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety Dashboard Section -->
+    <section class="section" id="dashboard-section">
+      <div class="container">
+        <div class="section-heading section-heading-row">
+          <div>
+            <span class="eyebrow">Safety Insights</span>
+            <h2>Community Safety Dashboard</h2>
+            <p>Live statistics calculated from fictional sample data and any community reports stored locally or in Firebase Firestore.</p>
+          </div>
+          <label class="toggle-pill" title="For project demonstration: show Approve / Remove buttons on pending reports">
+            <input type="checkbox" id="demo-moderator-toggle" />
+            <span>Demo Moderator Mode</span>
+          </label>
+        </div>
+
+        <!-- KPI Stats Grid -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Total Community Reports</span>
+            <strong class="kpi-value" id="dash-total-reports">0</strong>
+            <small class="kpi-meta" id="dash-sample-note">Includes fictional sample data</small>
+          </div>
+          <div class="kpi-card kpi-safe">
+            <span class="kpi-label">Safe Locations Reported</span>
+            <strong class="kpi-value" id="dash-safe-reports">0</strong>
+            <small class="kpi-meta">Shops, streetlights &amp; busy areas</small>
+          </div>
+          <div class="kpi-card kpi-risk">
+            <span class="kpi-label">Risk &amp; Caution Areas</span>
+            <strong class="kpi-value" id="dash-risk-reports">0</strong>
+            <small class="kpi-meta">Dark lanes, isolated &amp; hazard alerts</small>
+          </div>
+          <div class="kpi-card kpi-pending">
+            <span class="kpi-label">Pending Verification</span>
+            <strong class="kpi-value" id="dash-pending-reports">0</strong>
+            <small class="kpi-meta">Awaiting moderation review</small>
+          </div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="charts-grid">
+          <div class="card chart-card">
+            <h3>Safety Balance Overview</h3>
+            <div class="donut-layout">
+              <svg viewBox="0 0 180 180" class="donut-svg" id="safety-donut-svg" aria-label="Chart of safe, caution, and risk reports"></svg>
+              <div class="donut-legend" id="safety-donut-legend"></div>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <h3>Reports by Category</h3>
+            <div class="bar-chart" id="category-bar-chart"></div>
+          </div>
+        </div>
+
+        <!-- Area Safety Summary -->
+        <div class="card area-card">
+          <div class="card-header-row">
+            <h3>Safety Information by Area</h3>
+            <span class="muted-label">Estimated index based on active reports</span>
+          </div>
+          <div class="area-grid" id="area-summary-grid"></div>
+        </div>
+
+        <!-- Recently Updated Reports -->
+        <div class="card feed-card">
+          <div class="feed-header">
+            <div>
+              <h3>Recently Updated Reports</h3>
+              <p class="muted-label">Showing verified, pending, and clearly labeled fictional sample records.</p>
+            </div>
+            <div class="feed-controls">
+              <input type="search" id="reports-search" placeholder="Search area or description..." aria-label="Search reports" />
+              <select id="reports-status-filter" aria-label="Filter reports by type">
+                <option value="all">All Reports</option>
+                <option value="safe">Safe Only</option>
+                <option value="caution">Caution Only</option>
+                <option value="risk">Risk Only</option>
+                <option value="pending_review">Pending Review</option>
+                <option value="sample">Demo Sample Only</option>
+              </select>
+            </div>
+          </div>
+          <div class="reports-list" id="recent-reports-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- About Us Section -->
+    <section class="section section-tint" id="about-section">
+      <div class="container">
+        <div class="section-heading">
+          <span class="eyebrow">About SheSafe Route</span>
+          <h2>Built to make everyday travel more informed — not just reactive.</h2>
+          <p>
+            SheSafe Route is a women’s safety navigation college project demonstrating how open maps,
+            transparent scoring logic, and privacy-respecting community data can work together without expensive APIs.
+          </p>
+        </div>
+
+        <div class="about-grid">
+          <div class="card">
+            <h3>How the Safety Score Works</h3>
+            <p>Every route starts at a neutral baseline of <strong>70 / 100</strong>. Reports within <strong>180 meters</strong> of a route adjust the score transparently (clamped to 10–98):</p>
+            <table class="score-table">
+              <thead>
+                <tr><th>Category</th><th>Impact (Verified)</th><th>Pending</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Safe Shop (Open Late)</td><td class="text-safe">+9</td><td>+3</td></tr>
+                <tr><td>Working Streetlight</td><td class="text-safe">+8</td><td>+3</td></tr>
+                <tr><td>Crowded Public Area</td><td class="text-safe">+10</td><td>+4</td></tr>
+                <tr><td>Poor Street Lighting</td><td class="text-caution">−14</td><td>−5</td></tr>
+                <tr><td>Broken Footpath</td><td class="text-caution">−9</td><td>−3</td></tr>
+                <tr><td>Isolated Area</td><td class="text-risk">−18</td><td>−6</td></tr>
+                <tr><td>Harassment Report</td><td class="text-risk">−24</td><td>−8</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h3>Tech Stack &amp; Optional Gemini API</h3>
+            <ul class="tech-list">
+              <li><strong>Frontend:</strong> Semantic HTML5, responsive CSS3, vanilla JavaScript</li>
+              <li><strong>Maps:</strong> Leaflet.js with OpenStreetMap free tiles</li>
+              <li><strong>Database &amp; Auth:</strong> Firebase Firestore &amp; optional Firebase Authentication (with automatic LocalStorage demo fallback)</li>
+              <li><strong>Optional AI Add-On:</strong> Gemini API (<code>gemini-4-hydrogen</code>) for plain-language route briefings and draft privacy/category triage — never required for routing</li>
+            </ul>
+
+            <div class="helpline-box">
+              <h4>Real Emergency Helplines (India)</h4>
+              <p>If you are in immediate danger, always contact emergency services directly:</p>
+              <div class="helpline-pills">
+                <span><strong>112</strong> National Emergency</span>
+                <span><strong>1091</strong> Women Helpline</span>
+                <span><strong>181</strong> Women Support</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong class="footer-brand">SheSafe Route – Not Just SOS</strong>
+        <p>Your Journey. Your Safety. Your Choice. Built for educational demonstration using open maps and clearly labeled fictional sample data.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#home">Home</a>
+        <a href="#map-section">Explore Map</a>
+        <a href="#report-section">Report an Area</a>
+        <a href="#dashboard-section">Dashboard</a>
+        <a href="#about-section">About Us</a>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>Disclaimer: Safety scores are informational estimates based on community reports and do not guarantee real-world safety.</span>
+    </div>
+  </footer>
+
+  <!-- Auth Modal (Optional Firebase Auth) -->
+  <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="auth-modal-title">Account (Optional)</h3>
+        <button type="button" class="modal-close" data-close-modal="auth-modal" aria-label="Close modal">×</button>
+      </div>
+      <div id="auth-signed-out-view">
+        <p class="muted-text">
+          Signing in is optional. You can explore maps, compare routes, and submit reports as a guest.
+          <span id="auth-provider-note">Add your Firebase config in <code>firebase.js</code> to enable real Firebase Authentication.</span>
+        </p>
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-mode="signin">Sign In</button>
+          <button type="button" class="auth-tab" data-auth-mode="signup">Create Account</button>
+        </div>
+        <form id="auth-form" novalidate>
+          <div class="form-group">
+            <label for="auth-email">Email</label>
+            <input type="email" id="auth-email" placeholder="student@college.edu" required />
+          </div>
+          <div class="form-group">
+            <label for="auth-password">Password</label>
+            <input type="password" id="auth-password" placeholder="Minimum 6 characters" minlength="6" required />
+          </div>
+          <div class="form-error hidden" id="auth-error"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">Sign In</button>
+        </form>
+      </div>
+      <div id="auth-signed-in-view" class="hidden">
+        <p>Signed in as <strong id="auth-user-email"></strong></p>
+        <p class="muted-text" id="auth-user-mode"></p>
+        <button type="button" class="btn btn-outline btn-block" id="auth-signout-btn">Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional Gemini AI Settings Modal -->
+  <div class="modal-backdrop hidden" id="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="ai-modal-title">Optional Gemini API Settings</h3>
+        <button type="button" class="modal-close" data-close-modal="ai-modal" aria-label="Close modal">×</button>
+      </div>
+      <p class="muted-text">
+        SheSafe Route works 100% without AI. Connecting Gemini (<code>gemini-4-hydrogen</code>) enhances
+        the <strong>Smart Route Briefing</strong> and <strong>Report Privacy/Category Check</strong>.
+      </p>
+      <div class="security-note">
+        <strong>Security Tip:</strong> For production apps, call Gemini through a backend server proxy (see <code>README.md</code>). If testing locally with a personal key, it is stored only in <code>sessionStorage</code> and cleared when this tab closes.
+      </div>
+      <form id="ai-settings-form">
+        <div class="form-group">
+          <label for="gemini-proxy-url">Backend Proxy URL (Recommended for deployment)</label>
+          <input type="url" id="gemini-proxy-url" placeholder="e.g., http://localhost:3001/api/gemini" />
+        </div>
+        <div class="form-group">
+          <label for="gemini-api-key">OR Gemini API Key (Local demo only · sessionStorage)</label>
+          <input type="password" id="gemini-api-key" placeholder="Paste key for this browser tab only" autocomplete="off" />
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+          <button type="button" class="btn btn-outline" id="clear-ai-settings-btn">Use Local Preview</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- App Modules (order matters) -->
+  <script src="firebase.js"></script>
+  <script src="gemini.js"></script>
+  <script src="map.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
