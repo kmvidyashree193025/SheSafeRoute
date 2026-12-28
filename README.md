@@ -1,45 +1,46 @@
 # SheSafe Route – Not Just SOS
 
-> **Your Journey. Your Safety. Your Choice.**
+**Tagline:** *"Your Journey. Your Safety. Your Choice."*
 
-A responsive women's safety-based navigation web application that compares the **Fastest Route (Red)** with a **Safest Suggested Route (Green)** using community-reported lighting, safe shops, crowded areas, isolated stretches, broken footpaths, and harassment alerts.
+SheSafe Route is a responsive, community-driven women's safety navigation web application built to help girls and women compare the **Fastest Route** against a **Safest Suggested Route**—especially at night—rather than relying only on reactive SOS panic buttons.
 
 ---
 
-## Features Built
+## Key Features
 
-1. **Modern Responsive Homepage**
-   - Dark purple, white, and soft pink palette with green (safe) and red (warning) indicators
-   - Route search form (`Starting Location`, `Destination`, Swap button, `Find Safe Routes`)
-   - Interactive route preview card + "Why Not Just SOS?" comparison section
-2. **Interactive Leaflet.js + OpenStreetMap Map**
-   - Color-coded SVG markers:
-     - **Green:** Safe Shop, Working Streetlight, Crowded Public Area
-     - **Yellow:** Poor Street Lighting, Broken Footpath
-     - **Red:** Harassment Report, Isolated Area
-   - Click any marker to view details (with privacy redaction for sensitive reports)
-   - Click anywhere on the map to pick coordinates for a new report
-   - Graceful offline fallback notice if OpenStreetMap tiles fail to load
-3. **Graph-Based Route Comparison & Transparent Safety Scoring**
-   - Uses real Dijkstra shortest-path vs. safety-weighted path algorithms in `map.js`
-   - Compares distance, estimated walking time, alert/anchor counts, and score out of 100 (clamped to `10–98` because **no route is guaranteed safe**)
-   - Lists every contributing report and its exact point impact
-   - Demo scenario ready out of the box: **College → PG / Hostel** using clearly labeled fictional sample data
-4. **Report an Area with Validation & Moderation**
-   - Supports all 7 categories, character counter, coordinates picker, GPS option, and sensitive-report privacy flag
-   - Masks phone numbers and emails automatically before saving (`sanitizePII`)
-   - New submissions start as **`pending_review`** so unverified reports are never shown as confirmed facts
+1. **Homepage & Route Search**
+   - Clean, responsive design in a **Dark Purple, White, Soft Pink, Safe Green, and Warning Red** palette.
+   - Search bar with **Starting Location**, **Destination**, GPS current-location button, map coordinate picker, daytime/night weighting toggle, and **"Find Safe Routes"** CTA.
+   - Interactive **Map Preview** in the hero alongside the full workspace below.
+
+2. **Interactive Map (Leaflet.js + OpenStreetMap + Browser GPS)**
+   - Renders real OpenStreetMap streets, roads, landmarks, and geographical locations with full pan, zoom, and responsive mobile/desktop resizing.
+   - Detects the user's current GPS location on permission grant, adds a pulsing **Current Location** marker with accuracy circle, and handles permission denial/unavailable GPS/tile errors gracefully.
+   - Color-coded community safety markers:
+     - **Red Markers**: Harassment Report, Isolated Area, Broken Footpath
+     - **Yellow Markers**: Poor Street Lighting
+     - **Green Markers**: Safe Shop, Working Streetlight, Crowded Public Area
+   - Click any marker to read the report description, area, timestamp, and verification status (`Unverified Community Report` or `Reviewed Report`).
+   - Click anywhere on the map to report safety information or pin start/destination points.
+
+3. **Route Comparison System (Fastest vs Safest)**
+   - Resolves real source and destination addresses via OpenStreetMap Nominatim and computes real street routes via OSRM.
+   - **Route 1 – Fastest Route (Red)**: Displays distance, travel time, and nearby safety warnings.
+   - **Route 2 – Safest Suggested Route (Green)**: Calculates a transparent **Safety Score out of 100** based on proximity (within 210m) to reported safe spots and risk/lighting hazards, with an itemized explanation of why the score was awarded.
+   - **Safety Disclaimer**: Clearly informs users that no route is guaranteed safe and scores reflect available community reports rather than real-time guarantees.
+
+4. **Report an Area (Firestore + Privacy & Moderation)**
+   - Supports all 7 categories: *Poor Street Lighting, Harassment Report, Isolated Area, Broken Footpath, Safe Shop, Working Streetlight, Crowded Public Area*.
+   - **Validation & PII Protection**: Blocks phone numbers, email addresses, and `@handles` before submission, strips HTML tags, and rate-limits rapid submissions.
+   - **Moderation Defaults**: New reports start as **Unverified / Pending Review** so unverified submissions are not presented as confirmed facts.
+
 5. **Safety Dashboard**
-   - Live KPIs (Total, Safe, Risk & Caution, Pending Verification)
-   - Responsive SVG Donut Chart & Category Bar Chart
-   - Area Safety Index breakdown + searchable/filterable Recently Updated Reports
-   - Optional **Demo Moderator Mode** toggle to approve/remove reports and watch the route score recalculate live
-6. **Optional Gemini API Companion (`gemini.js`)**
-   - **Core routing requires zero AI and zero paid APIs.**
-   - Adds two optional features powered by `gemini-4-hydrogen`:
-     - **Smart Route Safety Briefing** — plain-language night-travel summary of the exact route reports
-     - **Draft Report Privacy & Category Triage** — checks draft reports for accidental PII (names, phones, emails, room numbers, plates) and suggests the best category
-   - Falls back cleanly to a deterministic **Local Preview** when no API key or proxy is configured.
+   - Live KPIs: Total Reports, Safe Locations, Risk Locations, Poor Lighting Alerts.
+   - Visual **Category Bar Chart** and **Safe vs Caution vs Risk SVG Donut Chart**.
+   - **Safety Information by Area** summary table and **Recently Updated Reports** feed with `"Locate on Map"` and review toggle controls.
+
+6. **Vercel Production Ready**
+   - Uses static ES modules (`<script type="module" src="script.js">`) and HTTPS OpenStreetMap/Nominatim/OSRM/Leaflet endpoints with zero build step required—deploy directly to Vercel as a static site.
 
 ---
 
@@ -47,126 +48,75 @@ A responsive women's safety-based navigation web application that compares the *
 
 ```text
 shesafe-route/
-├── index.html     # Semantic HTML5 layout, forms, modals & charts
-├── style.css      # Responsive CSS3 design system (mobile, tablet, desktop)
-├── firebase.js    # Firebase Firestore & Auth integration + LocalStorage fallback
-├── gemini.js      # Optional Gemini API companion + local rule-based fallback
-├── map.js         # Leaflet map, markers, Dijkstra routing & safety scoring
-├── script.js      # Main UI controller, dashboard charts & moderation flow
-└── README.md      # Setup instructions (this file)
+├── index.html   # Semantic HTML5 layout, search, map, report form, dashboard, auth modal
+├── style.css    # Responsive CSS3 styling (mobile, tablet, desktop) & custom marker themes
+├── script.js    # UI controller, dashboard charts, form handlers, auth modal logic
+├── map.js       # Leaflet.js + OpenStreetMap, GPS marker, Nominatim & OSRM routing, safety scoring
+├── firebase.js  # Firebase Firestore & Auth integration + validation & local fallback
+└── README.md    # Setup and usage instructions
 ```
 
 ---
 
-## How to Run Locally
+## Running Locally
 
-1. Open the folder in VS Code and start **Live Server**, **OR** run a quick local static server:
-   ```bash
-   python -m http.server 8000
-   ```
-2. Open `http://localhost:8000` in your browser.
-3. The app immediately works in **Demo Storage (Local)** mode with fictional sample data for **College → PG / Hostel**.
+Because the application uses native ES Modules (`<script type="module" src="script.js">`), open it through a local HTTP server (not directly via `file://`):
+
+- **Option 1 (Python)**:
+  ```bash
+  python -m http.server 8080
+  ```
+  Then open `http://localhost:8080` in your browser.
+
+- **Option 2 (VS Code Live Server)**:
+  Right-click `index.html` and choose **Open with Live Server**.
+
+- **Option 3 (Node.js)**:
+  ```bash
+  npx serve .
+  ```
+
+> **Note:** Out of the box, the app runs in **Local Storage Mode (`localStorage`)** so submitting reports and viewing dashboard analytics work immediately without requiring API keys.
 
 ---
 
-## Firebase Firestore & Authentication Setup (Optional for Live Cloud Storage)
+## Connecting Firebase Firestore & Authentication
 
-1. Go to the [Firebase Console](https://console.firebase.google.com/) and create a free-tier project.
-2. Add a **Web App** (`</>`) and copy the `firebaseConfig` object.
-3. Open `firebase.js` and replace the placeholder strings in `FIREBASE_CONFIG`.
-4. Enable **Cloud Firestore** (test or production mode) and **Authentication → Email/Password**.
-5. Recommended basic Firestore Security Rules:
-   ```javascript
+To persist community reports and user logins in your own Firebase project:
+
+1. Go to the [Firebase Console](https://console.firebase.google.com/) and create a new project.
+2. Add a **Web App** (`</>`) to your project and copy the `firebaseConfig` object.
+3. Open `firebase.js` and replace the placeholder `firebaseConfig` values:
+   ```js
+   export const firebaseConfig = {
+     apiKey: "YOUR_ACTUAL_API_KEY",
+     authDomain: "your-project.firebaseapp.com",
+     projectId: "your-project",
+     storageBucket: "your-project.appspot.com",
+     messagingSenderId: "1234567890",
+     appId: "1:1234567890:web:abcdef"
+   };
+   ```
+4. In Firebase Console → **Firestore Database**, create a database in **Production** or **Test** mode. Example basic rules for `safety_reports`:
+   ```text
    rules_version = '2';
    service cloud.firestore {
      match /databases/{database}/documents {
-       match /safety_reports/{docId} {
-         // Public read for approved/non-sensitive summaries (filter in UI)
+       match /safety_reports/{reportId} {
          allow read: if true;
-         // Anyone may submit ONLY a pending_review report with required fields
-         allow create: if request.resource.data.status == 'pending_review'
-                       && request.resource.data.locationName is string
+         allow create: if request.resource.data.locationName is string
+                       && request.resource.data.category is string
                        && request.resource.data.description is string
-                       && request.resource.data.category is string;
-         // Only authenticated moderators should update or delete in production
-         allow update, delete: if request.auth != null;
+                       && request.resource.data.status == 'unverified';
+         allow update: if request.auth != null;
        }
      }
    }
    ```
+5. In Firebase Console → **Authentication → Sign-in method**, enable **Email/Password** (and optionally **Google**).
 
 ---
 
-## Optional Gemini API Setup
+## Disclaimer
 
-SheSafe Route works completely without AI. To enable live Gemini responses (`gemini-4-hydrogen`):
-
-### Option A: Recommended Secure Backend Proxy (Production / Deployment)
-Never expose a Gemini API key in frontend JavaScript for a deployed site. Create a tiny Node.js proxy:
-
-```bash
-npm init -y
-npm install express cors @google/genai
-```
-
-Save as `server.js`:
-```javascript
-import express from "express";
-import cors from "cors";
-import { GoogleGenAI } from "@google/genai";
-
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-// Reads GEMINI_API_KEY from environment variable automatically
-const client = new GoogleGenAI({});
-
-app.post("/api/gemini", async (req, res) => {
-  try {
-    const { model = "gemini-4-hydrogen", prompt } = req.body || {};
-    if (!prompt || typeof prompt !== "string") {
-      return res.status(400).json({ error: "Missing prompt" });
-    }
-    const interaction = await client.interactions.create({
-      model,
-      input: prompt,
-      store: false
-    });
-    res.json({ text: interaction.output_text || "" });
-  } catch (err) {
-    res.status(500).json({ error: err.message || "Gemini request failed" });
-  }
-});
-
-app.listen(3001, () => console.log("Gemini proxy running on http://localhost:3001"));
-```
-
-Run with your environment variable set, then click **AI Companion** in the SheSafe Route navbar and enter `http://localhost:3001/api/gemini`.
-
-### Option B: Quick Local Demo Only
-For local college demos, click **AI Companion** in the navbar and paste your free-tier key. It is saved **only in `sessionStorage`** and automatically erased when the browser tab closes.
-
----
-
-## Safety Scoring Formula
-
-Every route starts at **70 / 100** (neutral baseline). Community reports within **180 meters** adjust the score (clamped to `10–98`):
-
-| Category | Verified Impact | Pending Impact |
-|---|---|---|
-| Safe Shop | `+9` | `+3` |
-| Working Streetlight | `+8` | `+3` |
-| Crowded Public Area | `+10` | `+4` |
-| Poor Street Lighting | `−14` | `−5` |
-| Broken Footpath | `−9` | `−3` |
-| Isolated Area | `−18` | `−6` |
-| Harassment Report | `−24` | `−8` |
-
----
-
-## Disclaimer & Ethics
-
-- **No route is guaranteed safe.** Safety scores are informational estimates derived from available community reports and clearly labeled fictional sample records.
-- Do not publish personal identifying information in reports.
-- In an emergency, always contact local emergency services directly (e.g., India: **112** Emergency, **1091** / **181** Women Helpline).
+No route can be guaranteed safe. Safety scores in SheSafe Route are calculated from available community reports and clearly labeled fictional sample data, and may not reflect current real-world lighting, crowd, or safety conditions.

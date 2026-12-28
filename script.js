@@ -1,826 +1,915 @@
 /**
- * SheSafe Route – Main Application Controller
- * ---------------------------------------------
- * Coordinates UI navigation, route search & comparison rendering, community
- * report validation/submission, live safety dashboard charts, optional
- * Firebase Authentication, and the optional Gemini API companion features.
+ * script.js
+ * Main application controller for SheSafe Route – Not Just SOS.
+ * Coordinates navigation, real browser GPS geolocation, Nominatim geocoding,
+ * route comparison UI, report submission, safety dashboard visualizations,
+ * and optional Firebase Authentication modal.
  */
 
-(function () {
-  "use strict";
+import {
+  ALLOWED_CATEGORIES,
+  CATEGORY_META,
+  initFirebaseService,
+  subscribeToReports,
+  saveSafetyReport,
+  toggleReportVerification,
+  subscribeToAuth,
+  signInWithEmail,
+  signUpWithEmail,
+  signInWithGoogle,
+  signOutUser
+} from './firebase.js';
 
-  const state = {
-    reports: [],
-    currentComparison: null,
-    mapFilter: "all",
-    pickMode: false,
-    moderatorMode: false,
-    authMode: "signin",
-    lastSubmitAt: 0
+import {
+  initMaps,
+  setMapPickMode,
+  setUserLocationMarker,
+  renderSafetyMarkers,
+  focusReportMarker,
+  geocodeLocation,
+  reverseGeocode,
+  computeAndRenderRoutes,
+  highlightRoute,
+  refreshMapLayout
+} from './map.js';
+
+// Application State
+let allReports = [];
+let activeMarkerFilter = 'all';
+let activeRouteContext = {
+  start: null,
+  end: null
+};
+let pickedStartCoords = null;
+let pickedEndCoords = null;
+let authMode = 'signin'; // 'signin' | 'signup'
+let mapReady = false;
+
+// Cached DOM References
+const els = {
+  navToggle: document.getElementById('nav-toggle'),
+  navMenu: document.getElementById('nav-menu'),
+  navLinks: document.querySelectorAll('.nav-link'),
+  storageBadge: document.getElementById('storage-mode-badge'),
+
+  routeSearchForm: document.getElementById('route-search-form'),
+  startInput: document.getElementById('start-input'),
+  endInput: document.getElementById('end-input'),
+  swapBtn: document.getElementById('swap-locations-btn'),
+  useGpsBtn: document.getElementById('use-gps-btn'),
+  useGpsLinkBtn: document.getElementById('use-gps-link-btn'),
+  pickStartBtn: document.getElementById('pick-start-map-btn'),
+  pickEndBtn: document.getElementById('pick-end-map-btn'),
+  centerGpsBtn: document.getElementById('center-gps-btn'),
+  searchStatus: document.getElementById('search-status'),
+
+  mapReportModeBtn: document.getElementById('map-report-mode-btn'),
+  mapStatusBanner: document.getElementById('map-status-banner'),
+  mapStatusBannerText: document.getElementById('map-status-banner-text'),
+  retryGpsBtn: document.getElementById('retry-gps-btn'),
+  mapModeBanner: document.getElementById('map-mode-banner'),
+  mapModeBannerText: document.getElementById('map-mode-banner-text'),
+  cancelMapPickBtn: document.getElementById('cancel-map-pick-btn'),
+  filterPills: document.querySelectorAll('.filter-pill'),
+
+  // Comparison & Preview UI
+  previewRouteHeading: document.getElementById('preview-route-heading'),
+  previewFastMeta: document.getElementById('preview-fast-meta'),
+  previewFastScore: document.getElementById('preview-fast-score'),
+  previewSafeMeta: document.getElementById('preview-safe-meta'),
+  previewSafeScore: document.getElementById('preview-safe-score'),
+  routePairLabel: document.getElementById('route-pair-label'),
+  fastestName: document.getElementById('fastest-route-name'),
+  fastestScoreNum: document.getElementById('fastest-score-num'),
+  fastestScoreBadge: document.getElementById('fastest-score-badge'),
+  fastestDist: document.getElementById('fastest-distance'),
+  fastestDur: document.getElementById('fastest-duration'),
+  fastestRisks: document.getElementById('fastest-risks-count'),
+  fastestSummary: document.getElementById('fastest-summary'),
+  focusFastestBtn: document.getElementById('focus-fastest-btn'),
+
+  safestName: document.getElementById('safest-route-name'),
+  safestScoreNum: document.getElementById('safest-score-num'),
+  safestScoreBadge: document.getElementById('safest-score-badge'),
+  safestScoreInline: document.getElementById('safest-score-inline'),
+  safestDist: document.getElementById('safest-distance'),
+  safestDur: document.getElementById('safest-duration'),
+  safestSafeCount: document.getElementById('safest-safe-count'),
+  safestBreakdownList: document.getElementById('safest-breakdown-list'),
+  focusSafestBtn: document.getElementById('focus-safest-btn'),
+
+  // Report Form
+  reportForm: document.getElementById('report-form'),
+  reportLocationName: document.getElementById('report-location-name'),
+  reportAreaName: document.getElementById('report-area-name'),
+  reportCategory: document.getElementById('report-category'),
+  reportDesc: document.getElementById('report-description'),
+  descCharCount: document.getElementById('desc-char-count'),
+  reportLat: document.getElementById('report-lat'),
+  reportLng: document.getElementById('report-lng'),
+  pickReportLocBtn: document.getElementById('pick-report-location-btn'),
+  pickedLocationHint: document.getElementById('picked-location-hint'),
+  reportFeedback: document.getElementById('report-feedback'),
+
+  // Dashboard
+  dashboardFilter: document.getElementById('dashboard-data-filter'),
+  kpiTotal: document.getElementById('kpi-total'),
+  kpiTotalSub: document.getElementById('kpi-total-sub'),
+  kpiSafe: document.getElementById('kpi-safe'),
+  kpiRisk: document.getElementById('kpi-risk'),
+  kpiCaution: document.getElementById('kpi-caution'),
+  categoryBarChart: document.getElementById('category-bar-chart'),
+  safetyDonutSvg: document.getElementById('safety-donut-svg'),
+  donutSafePct: document.getElementById('donut-safe-pct'),
+  donutLegend: document.getElementById('donut-legend'),
+  areaSummaryTbody: document.getElementById('area-summary-tbody'),
+  recentReportsList: document.getElementById('recent-reports-list'),
+  recentCountBadge: document.getElementById('recent-count-badge'),
+
+  // Auth Modal
+  authOpenBtn: document.getElementById('auth-open-btn'),
+  authBtnLabel: document.getElementById('auth-btn-label'),
+  reportSigninTrigger: document.getElementById('report-signin-trigger'),
+  authModal: document.getElementById('auth-modal'),
+  authCloseBtn: document.getElementById('auth-close-btn'),
+  authTabs: document.querySelectorAll('.auth-tab'),
+  authForm: document.getElementById('auth-form'),
+  authEmail: document.getElementById('auth-email'),
+  authPassword: document.getElementById('auth-password'),
+  authSubmitBtn: document.getElementById('auth-submit-btn'),
+  googleSigninBtn: document.getElementById('google-signin-btn'),
+  authFeedback: document.getElementById('auth-feedback'),
+  authSignedInView: document.getElementById('auth-signed-in-view'),
+  authUserEmail: document.getElementById('auth-user-email'),
+  signoutBtn: document.getElementById('signout-btn')
+};
+
+/* ==========================================================================
+   Initialization
+   ========================================================================== */
+
+function bootstrap() {
+  const storageInfo = initFirebaseService();
+  if (els.storageBadge) {
+    els.storageBadge.textContent = storageInfo.label;
+  }
+
+  mapReady = initMaps({
+    onMapPick: handleMapPickedCoordinate,
+    onPopupQuickAction: handleMapQuickAction,
+    onMapError: (message) => showMapStatusBanner(message, 'error', false)
+  });
+
+  bindNavigationEvents();
+  bindSearchAndMapEvents();
+  bindReportFormEvents();
+  bindDashboardEvents();
+  bindAuthEvents();
+
+  subscribeToReports((reports) => {
+    allReports = reports;
+    if (mapReady) {
+      renderSafetyMarkers(allReports, activeMarkerFilter);
+    }
+    renderDashboard();
+    if (activeRouteContext.start && activeRouteContext.end) {
+      runActiveRouteCalculation(false);
+    }
+  });
+
+  subscribeToAuth((user) => {
+    updateAuthUI(user);
+  });
+
+  window.addEventListener('resize', () => refreshMapLayout());
+
+  // Automatically request browser GPS location on load when available
+  if (mapReady) {
+    detectUserLocation({ autoSetStart: true, panMap: true, silentOnInit: false });
+  }
+}
+
+/* ==========================================================================
+   Navigation & UI Helpers
+   ========================================================================== */
+
+function bindNavigationEvents() {
+  els.navToggle?.addEventListener('click', () => {
+    const isOpen = els.navMenu.classList.toggle('open');
+    els.navToggle.setAttribute('aria-expanded', String(isOpen));
+  });
+
+  els.navLinks.forEach((link) => {
+    link.addEventListener('click', () => {
+      els.navLinks.forEach((l) => l.classList.remove('active'));
+      link.classList.add('active');
+      els.navMenu.classList.remove('open');
+      els.navToggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+
+function showFeedback(targetEl, message, type = 'info') {
+  if (!targetEl) return;
+  targetEl.textContent = message;
+  targetEl.className = `form-feedback ${type}`;
+  targetEl.classList.remove('hidden');
+}
+
+function showMapStatusBanner(message, type = 'info', showRetry = true) {
+  if (!els.mapStatusBanner || !els.mapStatusBannerText) return;
+  els.mapStatusBannerText.textContent = message;
+  els.mapStatusBanner.className = `map-status-banner ${type}`;
+  els.mapStatusBanner.classList.remove('hidden');
+  if (els.retryGpsBtn) {
+    els.retryGpsBtn.classList.toggle('hidden', !showRetry);
+  }
+}
+
+function hideMapStatusBanner() {
+  els.mapStatusBanner?.classList.add('hidden');
+}
+
+function escapeHtml(value) {
+  const div = document.createElement('div');
+  div.textContent = String(value || '');
+  return div.innerHTML;
+}
+
+function getSelectedTimeContext() {
+  const checked = document.querySelector('input[name="timeContext"]:checked');
+  return checked ? checked.value : 'night';
+}
+
+/* ==========================================================================
+   Browser Geolocation (Real GPS)
+   ========================================================================== */
+
+function detectUserLocation({ autoSetStart = false, panMap = true } = {}) {
+  if (!navigator.geolocation) {
+    const msg = 'Geolocation is not supported by this browser. Search an address or click the map to pick locations.';
+    els.searchStatus.textContent = msg;
+    showMapStatusBanner(msg, 'warning', false);
+    return;
+  }
+
+  if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+    const msg = 'GPS requires HTTPS. Please open this site over HTTPS or pick a location manually on the map.';
+    els.searchStatus.textContent = msg;
+    showMapStatusBanner(msg, 'warning', false);
+    return;
+  }
+
+  els.searchStatus.textContent = 'Requesting your current GPS location...';
+  showMapStatusBanner('Detecting your current location via GPS...', 'info', false);
+
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      hideMapStatusBanner();
+
+      setUserLocationMarker(latitude, longitude, accuracy, {
+        panMap: panMap && !(activeRouteContext.start && activeRouteContext.end),
+        onUseAsStart: (lat, lng) => applyGpsAsStart(lat, lng)
+      });
+
+      const resolved = await reverseGeocode(latitude, longitude);
+      const areaTitle = resolved?.shortName || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+      if (els.previewRouteHeading && !activeRouteContext.end) {
+        els.previewRouteHeading.textContent = `Live Map: ${areaTitle}`;
+      }
+
+      if (autoSetStart && (!els.startInput.value.trim() || els.startInput.value === 'My Current Location')) {
+        applyGpsAsStart(latitude, longitude, resolved?.shortName);
+      } else {
+        els.searchStatus.textContent = `Current location detected near ${areaTitle}.`;
+      }
+    },
+    (err) => {
+      let msg = 'Unable to detect your GPS location. You can search any street/landmark or click the map.';
+      if (err.code === err.PERMISSION_DENIED) {
+        msg = 'Location permission was denied. Allow location access or enter/pick a starting location manually.';
+      } else if (err.code === err.POSITION_UNAVAILABLE) {
+        msg = 'GPS location is currently unavailable on this device. Search an address or click the map to choose.';
+      } else if (err.code === err.TIMEOUT) {
+        msg = 'GPS location request timed out. Click "Retry GPS" or enter a location manually.';
+      }
+      els.searchStatus.textContent = msg;
+      showMapStatusBanner(msg, 'warning', true);
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 60000
+    }
+  );
+}
+
+function applyGpsAsStart(lat, lng, readableName = null) {
+  const display = readableName || `Current GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+  pickedStartCoords = {
+    name: readableName || 'My Current Location',
+    displayName: display,
+    lat,
+    lng
   };
+  els.startInput.value = readableName || 'My Current Location';
+  els.searchStatus.textContent = `Starting location set to ${display}. Enter a destination and click "Find Safe Routes".`;
+}
 
-  /** Shorthand DOM selector */
-  const $ = (id) => document.getElementById(id);
+/* ==========================================================================
+   Search, Map Pick Modes & Route Comparison
+   ========================================================================== */
 
-  /** Escape text safely before inserting into template HTML */
-  function escapeHtml(value) {
-    return String(value || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+function activatePickMode(mode, labelText) {
+  setMapPickMode(mode);
+  els.mapModeBannerText.textContent = labelText;
+  els.mapModeBanner.classList.remove('hidden');
+  els.mapReportModeBtn?.setAttribute('aria-pressed', mode === 'report' ? 'true' : 'false');
+  document.getElementById('explore-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function clearPickMode() {
+  setMapPickMode(null);
+  els.mapModeBanner.classList.add('hidden');
+  els.mapReportModeBtn?.setAttribute('aria-pressed', 'false');
+}
+
+async function handleMapPickedCoordinate(mode, lat, lng) {
+  clearPickMode();
+  const formatted = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+  if (mode === 'report') {
+    await fillReportCoordinates(lat, lng);
+    document.getElementById('report-area')?.scrollIntoView({ behavior: 'smooth' });
+  } else if (mode === 'start') {
+    const resolved = await reverseGeocode(lat, lng);
+    const label = resolved?.shortName || `Pinned Start (${formatted})`;
+    pickedStartCoords = { name: label, displayName: label, lat, lng };
+    els.startInput.value = label;
+    els.searchStatus.textContent = `Starting location set to ${label}. Enter destination and click "Find Safe Routes".`;
+  } else if (mode === 'end') {
+    const resolved = await reverseGeocode(lat, lng);
+    const label = resolved?.shortName || `Pinned Destination (${formatted})`;
+    pickedEndCoords = { name: label, displayName: label, lat, lng };
+    els.endInput.value = label;
+    els.searchStatus.textContent = `Destination set to ${label}. Click "Find Safe Routes".`;
   }
+}
 
-  /** Display non-blocking toast notifications */
-  function showToast(message, type = "info") {
-    const container = $("toast-container");
-    if (!container) return;
-    const toast = document.createElement("div");
-    toast.className = `toast toast-${type}`;
-    toast.textContent = message;
-    container.appendChild(toast);
-    setTimeout(() => {
-      toast.style.opacity = "0";
-      toast.style.transition = "opacity 0.25s ease";
-      setTimeout(() => toast.remove(), 260);
-    }, 3800);
+async function handleMapQuickAction(action, lat, lng) {
+  const formatted = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  if (action === 'report') {
+    await fillReportCoordinates(lat, lng);
+    document.getElementById('report-area')?.scrollIntoView({ behavior: 'smooth' });
+  } else if (action === 'start') {
+    const resolved = await reverseGeocode(lat, lng);
+    const label = resolved?.shortName || `Pinned Start (${formatted})`;
+    pickedStartCoords = { name: label, displayName: label, lat, lng };
+    els.startInput.value = label;
+    els.searchStatus.textContent = `Starting point updated to ${label}.`;
+  } else if (action === 'end') {
+    const resolved = await reverseGeocode(lat, lng);
+    const label = resolved?.shortName || `Pinned Destination (${formatted})`;
+    pickedEndCoords = { name: label, displayName: label, lat, lng };
+    els.endInput.value = label;
+    els.searchStatus.textContent = `Destination updated to ${label}.`;
   }
+}
 
-  /** Open / close accessible modal dialogs */
-  function openModal(id) {
-    const el = $(id);
-    if (!el) return;
-    el.classList.remove("hidden");
-  }
-  function closeModal(id) {
-    const el = $(id);
-    if (!el) return;
-    el.classList.add("hidden");
-  }
+async function fillReportCoordinates(lat, lng) {
+  els.reportLat.value = lat.toFixed(6);
+  els.reportLng.value = lng.toFixed(6);
+  els.pickedLocationHint.textContent = `Selected map coordinates: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
-  /** Refresh storage and Gemini status badges in header & map toolbar */
-  function updateStatusBadges() {
-    const fbStatus = window.SheSafeFirebase.getStatus();
-    const badge = $("storage-mode-badge");
-    if (badge) {
-      badge.innerHTML = `<span class="dot-status ${fbStatus.connected ? "dot-green" : "dot-amber"}"></span> ${escapeHtml(fbStatus.label)}`;
+  const resolved = await reverseGeocode(lat, lng);
+  if (resolved) {
+    if (!els.reportAreaName.value.trim() && resolved.areaName) {
+      els.reportAreaName.value = resolved.areaName;
     }
-    const authNote = $("auth-provider-note");
-    if (authNote) {
-      authNote.textContent = fbStatus.connected
-        ? "Connected to Firebase Authentication."
-        : "Currently running in Local Demo Mode. Add your Firebase config in firebase.js for real accounts.";
-    }
-
-    const aiLabel = $("ai-mode-label");
-    const aiDot = $("ai-nav-dot");
-    const isLive = window.SheSafeGemini.isLiveConfigured();
-    if (aiLabel) aiLabel.textContent = `Mode: ${window.SheSafeGemini.getModeLabel()}`;
-    if (aiDot) {
-      aiDot.classList.toggle("dot-green", isLive);
-      aiDot.classList.toggle("dot-pink", !isLive);
+    if (!els.reportLocationName.value.trim() && resolved.shortName) {
+      els.reportLocationName.value = resolved.shortName;
     }
   }
+}
 
-  /** Format ISO timestamp into a short readable date string */
-  function formatDate(iso) {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-    } catch (_e) {
-      return "Recently";
-    }
-  }
+function bindSearchAndMapEvents() {
+  els.startInput?.addEventListener('input', () => {
+    pickedStartCoords = null;
+  });
+  els.endInput?.addEventListener('input', () => {
+    pickedEndCoords = null;
+  });
 
-  /** Return CSS ring class for a 0–100 safety score */
-  function scoreRingClass(score) {
-    if (score >= 75) return "score-high";
-    if (score >= 50) return "score-mid";
-    return "score-low";
-  }
+  els.swapBtn?.addEventListener('click', () => {
+    const tempVal = els.startInput.value;
+    els.startInput.value = els.endInput.value;
+    els.endInput.value = tempVal;
 
-  /** Render factor bullets explaining why a route received its score */
-  function renderFactorList(containerId, factors) {
-    const list = $(containerId);
-    if (!list) return;
-    if (!factors.length) {
-      list.innerHTML = `<li class="factor-caut"><span>No community reports within 180 m of this path (neutral baseline 70).</span><span class="factor-delta">0</span></li>`;
+    const tempCoords = pickedStartCoords;
+    pickedStartCoords = pickedEndCoords;
+    pickedEndCoords = tempCoords;
+  });
+
+  const handleGpsRequest = () => detectUserLocation({ autoSetStart: true, panMap: true });
+  els.useGpsBtn?.addEventListener('click', handleGpsRequest);
+  els.useGpsLinkBtn?.addEventListener('click', handleGpsRequest);
+  els.centerGpsBtn?.addEventListener('click', () => detectUserLocation({ autoSetStart: false, panMap: true }));
+  els.retryGpsBtn?.addEventListener('click', handleGpsRequest);
+
+  els.pickStartBtn?.addEventListener('click', () =>
+    activatePickMode('start', 'Click anywhere on the map to set your Starting Location.')
+  );
+  els.pickEndBtn?.addEventListener('click', () =>
+    activatePickMode('end', 'Click anywhere on the map to set your Destination.')
+  );
+  els.mapReportModeBtn?.addEventListener('click', () =>
+    activatePickMode('report', 'Click anywhere on the map to log a safety report at that spot.')
+  );
+  els.pickReportLocBtn?.addEventListener('click', () =>
+    activatePickMode('report', 'Click anywhere on the map to choose the report coordinates.')
+  );
+  els.cancelMapPickBtn?.addEventListener('click', clearPickMode);
+
+  els.filterPills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      els.filterPills.forEach((p) => p.classList.remove('active'));
+      pill.classList.add('active');
+      activeMarkerFilter = pill.dataset.filter || 'all';
+      renderSafetyMarkers(allReports, activeMarkerFilter);
+    });
+  });
+
+  document.querySelectorAll('input[name="timeContext"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (activeRouteContext.start && activeRouteContext.end) {
+        runActiveRouteCalculation(false);
+      }
+    });
+  });
+
+  els.routeSearchForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const startText = els.startInput.value.trim();
+    const endText = els.endInput.value.trim();
+
+    if (!startText || !endText) {
+      els.searchStatus.textContent = 'Please enter both a Starting Location and a Destination (or use GPS / map pins).';
       return;
     }
-    list.innerHTML = factors
-      .slice(0, 6)
-      .map((f) => {
-        const cls = f.delta > 0 ? "factor-pos" : f.severity === "caution" ? "factor-caut" : "factor-neg";
-        const sign = f.delta > 0 ? "+" : "";
-        const pendingBadge = f.status === "pending_review" ? " · pending" : "";
-        const sampleBadge = f.isSample ? " · sample" : "";
-        return `
-          <li class="${cls}">
-            <span><strong>${escapeHtml(f.category)}</strong>: ${escapeHtml(f.title)} <small>(${f.distanceMeters} m${pendingBadge}${sampleBadge})</small></span>
-            <span class="factor-delta">${sign}${f.delta}</span>
-          </li>
-        `;
-      })
-      .join("");
-  }
 
-  /**
-   * Compute and render Route 1 (Fastest - Red) vs Route 2 (Safest - Green)
-   * across hero preview card, map polylines, and comparison side panel.
-   */
-  function updateRouteComparison(startVal, endVal, { scrollToMap = false } = {}) {
-    try {
-      const comp = window.SheSafeMap.computeRouteComparison(startVal, endVal, state.reports);
-      state.currentComparison = comp;
-
-      // Render on Leaflet map
-      window.SheSafeMap.renderComparison(comp);
-
-      const { fastest, safest, startLabel, endLabel, sameRoute, usedFallbackNames } = comp;
-      const extraMin = Math.max(0, safest.durationMin - fastest.durationMin);
-
-      // Update Hero Preview metrics (for College -> PG / Hostel or active route)
-      if ($("preview-fast-meta")) {
-        $("preview-fast-meta").textContent = `${fastest.distanceKm.toFixed(2)} km · ${fastest.durationMin} min`;
-        $("preview-fast-score").textContent = `Safety: ${fastest.score}/100`;
-        $("preview-safe-meta").textContent = `${safest.distanceKm.toFixed(2)} km · ${safest.durationMin} min`;
-        $("preview-safe-score").textContent = `Safety: ${safest.score}/100`;
-      }
-
-      // Comparison Header
-      $("active-route-title").textContent = `${startLabel} → ${endLabel}`;
-      $("route-tradeoff-pill").textContent = sameRoute
-        ? "Best balance"
-        : extraMin === 0
-          ? "Same time · Safer"
-          : `+${extraMin} min safer`;
-
-      // Fastest Route card
-      $("fast-route-name").textContent = fastest.name;
-      $("fast-safety-score").textContent = fastest.score;
-      $("fast-score-ring").className = `score-ring ${scoreRingClass(fastest.score)}`;
-      $("fast-distance").textContent = `${fastest.distanceKm.toFixed(2)} km`;
-      $("fast-time").textContent = `${fastest.durationMin} min`;
-      $("fast-alert-count").textContent = `${fastest.riskCount} alert${fastest.riskCount === 1 ? "" : "s"}`;
-      $("fast-route-summary").textContent = fastest.riskCount
-        ? `Shortest path, but passes ${fastest.riskCount} reported caution/risk area${fastest.riskCount === 1 ? "" : "s"} within 180 m.`
-        : "Shortest path with no active caution or risk reports nearby.";
-      renderFactorList("fast-factor-list", fastest.factors);
-
-      // Safest Route card
-      $("safe-route-name").textContent = safest.name;
-      $("safe-safety-score").textContent = safest.score;
-      $("safe-score-ring").className = `score-ring ${scoreRingClass(safest.score)}`;
-      $("safe-distance").textContent = `${safest.distanceKm.toFixed(2)} km`;
-      $("safe-time").textContent = `${safest.durationMin} min`;
-      $("safe-anchor-count").textContent = `${safest.safeCount} safe spot${safest.safeCount === 1 ? "" : "s"}`;
-      $("safe-score-bar").style.width = `${safest.score}%`;
-      $("safe-route-summary").textContent = sameRoute
-        ? "The shortest available path is also the highest-scoring route based on current reports."
-        : `Scores ${safest.score - fastest.score >= 0 ? "+" : ""}${safest.score - fastest.score} points higher than the fastest route by favoring lit areas and safe anchors.`;
-      renderFactorList("safe-factor-list", safest.factors);
-
-      // Clear stale AI briefing whenever route changes
-      const aiOut = $("ai-briefing-output");
-      if (aiOut) aiOut.classList.add("hidden");
-
-      if (usedFallbackNames) {
-        showToast(`Matched demo landmarks: showing ${startLabel} → ${endLabel}.`, "warning");
-      }
-
-      if (scrollToMap) {
-        $("map-section")?.scrollIntoView({ behavior: "smooth" });
-      }
-    } catch (err) {
-      showToast(err.message || "Could not compare routes.", "error");
+    if (!mapReady) {
+      els.searchStatus.textContent = 'Map could not load yet. Please refresh the page and check your connection.';
+      return;
     }
+
+    els.searchStatus.textContent = 'Finding real street routes and evaluating safety reports...';
+
+    try {
+      const startLoc = pickedStartCoords || (await geocodeLocation(startText));
+      const endLoc = pickedEndCoords || (await geocodeLocation(endText));
+
+      pickedStartCoords = startLoc;
+      pickedEndCoords = endLoc;
+
+      activeRouteContext = {
+        start: startLoc,
+        end: endLoc
+      };
+
+      await runActiveRouteCalculation(true);
+    } catch (err) {
+      els.searchStatus.textContent = err.message || 'Unable to find those locations. Try adding a city name or picking points on the map.';
+    }
+  });
+
+  els.focusFastestBtn?.addEventListener('click', () => highlightRoute('fastest'));
+  els.focusSafestBtn?.addEventListener('click', () => highlightRoute('safest'));
+}
+
+/**
+ * Runs route comparison on the current activeRouteContext and updates UI cards.
+ */
+async function runActiveRouteCalculation(scrollToMap = false) {
+  if (!activeRouteContext.start || !activeRouteContext.end || !mapReady) return;
+
+  const result = await computeAndRenderRoutes({
+    start: activeRouteContext.start,
+    end: activeRouteContext.end,
+    reports: allReports,
+    timeContext: getSelectedTimeContext()
+  });
+
+  updateComparisonCards(result);
+
+  if (result.usedFallback) {
+    els.searchStatus.textContent = `Routing server unavailable — showing estimated coordinate comparison for ${activeRouteContext.start.name} → ${activeRouteContext.end.name}.`;
+  } else {
+    els.searchStatus.textContent = `Showing real street route comparison for ${activeRouteContext.start.name} → ${activeRouteContext.end.name}.`;
   }
 
-  /** Build SVG donut chart for Safe / Caution / Risk breakdown */
-  function renderDonutChart(safeCount, cautionCount, riskCount) {
-    const svg = $("safety-donut-svg");
-    const legend = $("safety-donut-legend");
-    if (!svg || !legend) return;
+  if (scrollToMap) {
+    document.getElementById('explore-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
 
-    const total = safeCount + cautionCount + riskCount || 1;
-    const radius = 64;
-    const circumference = 2 * Math.PI * radius;
+/**
+ * Populates the Fastest vs Safest comparison cards and Hero Preview metrics.
+ */
+function updateComparisonCards({ fastest, safest }) {
+  const pairLabel = `${activeRouteContext.start.name} → ${activeRouteContext.end.name}`;
+  els.routePairLabel.textContent = pairLabel;
+  if (els.previewRouteHeading) {
+    els.previewRouteHeading.textContent = pairLabel;
+  }
 
+  els.focusFastestBtn.disabled = false;
+  els.focusSafestBtn.disabled = false;
+
+  els.previewFastMeta.textContent = `${fastest.distanceKm} km • ${fastest.durationMin} min`;
+  els.previewFastScore.textContent = `Safety Score: ${fastest.score} / 100`;
+  els.previewSafeMeta.textContent = `${safest.distanceKm} km • ${safest.durationMin} min`;
+  els.previewSafeScore.textContent = `Safety Score: ${safest.score} / 100`;
+
+  els.fastestName.textContent = fastest.name || 'Shortest Street Path';
+  els.fastestScoreNum.textContent = String(fastest.score);
+  els.fastestScoreBadge.className = `score-badge ${fastest.score >= 70 ? 'score-high' : fastest.score >= 50 ? 'score-mid' : 'score-low'}`;
+  els.fastestDist.textContent = `${fastest.distanceKm} km`;
+  els.fastestDur.textContent = `${fastest.durationMin} min`;
+  els.fastestRisks.textContent = `${fastest.riskCount + fastest.cautionCount} alerts`;
+
+  const fastestWarnings = fastest.nearbyReports
+    .filter((item) => item.delta < 0)
+    .map((item) => `${item.report.category} (${item.report.locationName})`);
+
+  els.fastestSummary.textContent =
+    fastestWarnings.length > 0
+      ? `Passes near ${fastestWarnings.length} caution/risk report(s): ${fastestWarnings.join(', ')}.`
+      : 'Shortest street path with no negative safety reports currently logged within 210m.';
+
+  els.safestName.textContent = safest.name || 'Safest Suggested Route';
+  els.safestScoreNum.textContent = String(safest.score);
+  els.safestScoreInline.textContent = String(safest.score);
+  els.safestScoreBadge.className = `score-badge ${safest.score >= 70 ? 'score-high' : safest.score >= 50 ? 'score-mid' : 'score-low'}`;
+  els.safestDist.textContent = `${safest.distanceKm} km`;
+  els.safestDur.textContent = `${safest.durationMin} min`;
+  els.safestSafeCount.textContent = `${safest.safeCount} spots`;
+
+  els.safestBreakdownList.innerHTML = '';
+  safest.breakdown.forEach((line) => {
+    const li = document.createElement('li');
+    li.textContent = line;
+    els.safestBreakdownList.appendChild(li);
+  });
+}
+
+/* ==========================================================================
+   Report an Area Submission
+   ========================================================================== */
+
+function bindReportFormEvents() {
+  els.reportDesc?.addEventListener('input', () => {
+    els.descCharCount.textContent = String(els.reportDesc.value.length);
+  });
+
+  els.reportForm?.addEventListener('reset', () => {
+    els.descCharCount.textContent = '0';
+    els.reportFeedback.classList.add('hidden');
+    els.pickedLocationHint.textContent =
+      'Click "Pick on Map" or click directly on the map above to auto-fill coordinates.';
+  });
+
+  els.reportForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    els.reportFeedback.classList.add('hidden');
+
+    try {
+      const saved = await saveSafetyReport({
+        locationName: els.reportLocationName.value,
+        areaName: els.reportAreaName.value,
+        category: els.reportCategory.value,
+        description: els.reportDesc.value,
+        lat: els.reportLat.value,
+        lng: els.reportLng.value
+      });
+
+      els.reportForm.reset();
+      els.descCharCount.textContent = '0';
+      els.pickedLocationHint.textContent =
+        'Report saved! Click "Pick on Map" or click the map to select another location.';
+
+      showFeedback(
+        els.reportFeedback,
+        `Thank you! Your report for "${saved.locationName}" was saved with Unverified status pending review and added to the map & safety scoring.`,
+        'success'
+      );
+
+      setTimeout(() => {
+        focusReportMarker(saved.id);
+      }, 250);
+    } catch (err) {
+      showFeedback(els.reportFeedback, err.message || 'Could not submit report.', 'error');
+    }
+  });
+}
+
+/* ==========================================================================
+   Safety Dashboard Charts & Statistics
+   ========================================================================== */
+
+function bindDashboardEvents() {
+  els.dashboardFilter?.addEventListener('change', () => renderDashboard());
+}
+
+function renderDashboard() {
+  const filterMode = els.dashboardFilter?.value || 'all';
+  const filtered = allReports.filter((r) => {
+    if (filterMode === 'verified') return Boolean(r.isVerified);
+    if (filterMode === 'unverified') return !r.isVerified;
+    return true;
+  });
+
+  let safeTotal = 0;
+  let riskTotal = 0;
+  let cautionTotal = 0;
+  const categoryCounts = Object.fromEntries(ALLOWED_CATEGORIES.map((c) => [c, 0]));
+  const areaMap = new Map();
+
+  filtered.forEach((report) => {
+    const meta = CATEGORY_META[report.category];
+    if (!meta) return;
+
+    categoryCounts[report.category] = (categoryCounts[report.category] || 0) + 1;
+
+    if (meta.group === 'safe') safeTotal += 1;
+    else if (meta.group === 'risk') riskTotal += 1;
+    else cautionTotal += 1;
+
+    const areaKey = report.areaName || 'Unspecified Area';
+    if (!areaMap.has(areaKey)) {
+      areaMap.set(areaKey, { safe: 0, caution: 0, risk: 0 });
+    }
+    areaMap.get(areaKey)[meta.group] += 1;
+  });
+
+  els.kpiTotal.textContent = String(filtered.length);
+  els.kpiTotalSub.textContent =
+    filtered.length === 0
+      ? 'No community reports yet — click the map to add one'
+      : `Showing ${filtered.length} community report(s)`;
+  els.kpiSafe.textContent = String(safeTotal);
+  els.kpiRisk.textContent = String(riskTotal);
+  els.kpiCaution.textContent = String(cautionTotal);
+
+  renderCategoryBarChart(categoryCounts);
+  renderSafetyDonut(safeTotal, cautionTotal, riskTotal);
+  renderAreaTable(areaMap);
+  renderRecentReports(filtered);
+}
+
+function renderCategoryBarChart(categoryCounts) {
+  const maxVal = Math.max(1, ...Object.values(categoryCounts));
+  els.categoryBarChart.innerHTML = '';
+
+  ALLOWED_CATEGORIES.forEach((cat) => {
+    const count = categoryCounts[cat] || 0;
+    const meta = CATEGORY_META[cat];
+    const color =
+      meta.markerColor === 'red'
+        ? '#ef4444'
+        : meta.markerColor === 'yellow'
+        ? '#f59e0b'
+        : '#10b981';
+
+    const pct = Math.round((count / maxVal) * 100);
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `
+      <span class="bar-label" title="${escapeHtml(cat)}">${escapeHtml(cat)}</span>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${pct}%; background:${color};"></div>
+      </div>
+      <span class="bar-count">${count}</span>
+    `;
+    els.categoryBarChart.appendChild(row);
+  });
+}
+
+function renderSafetyDonut(safe, caution, risk) {
+  const total = safe + caution + risk;
+  const safePct = total ? Math.round((safe / total) * 100) : 0;
+  els.donutSafePct.textContent = `${safePct}%`;
+
+  const radius = 58;
+  const circumference = 2 * Math.PI * radius;
+
+  els.safetyDonutSvg.innerHTML = `
+    <circle cx="80" cy="80" r="${radius}" fill="none" stroke="#eee6f3" stroke-width="22"></circle>
+  `;
+
+  if (total > 0) {
     const segments = [
-      { label: "Safe Places & Lights", count: safeCount, color: "#16a34a" },
-      { label: "Poor Light / Footpath", count: cautionCount, color: "#f59e0b" },
-      { label: "Isolated / Harassment", count: riskCount, color: "#ef4444" }
+      { value: safe, color: '#10b981' },
+      { value: caution, color: '#f59e0b' },
+      { value: risk, color: '#ef4444' }
     ];
 
     let offset = 0;
-    const circles = segments
-      .map((seg) => {
-        const dash = (seg.count / total) * circumference;
-        const svgCircle = `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="${seg.color}" stroke-width="24" stroke-dasharray="${dash} ${circumference - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 90 90)" />`;
-        offset += dash;
-        return svgCircle;
-      })
-      .join("");
+    segments.forEach((seg) => {
+      if (seg.value === 0) return;
+      const segLen = (seg.value / total) * circumference;
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', '80');
+      circle.setAttribute('cy', '80');
+      circle.setAttribute('r', String(radius));
+      circle.setAttribute('fill', 'none');
+      circle.setAttribute('stroke', seg.color);
+      circle.setAttribute('stroke-width', '22');
+      circle.setAttribute('stroke-dasharray', `${segLen} ${circumference - segLen}`);
+      circle.setAttribute('stroke-dashoffset', String(-offset));
+      els.safetyDonutSvg.appendChild(circle);
+      offset += segLen;
+    });
+  }
 
-    svg.innerHTML = `
-      <circle cx="90" cy="90" r="${radius}" fill="none" stroke="#f1eaf8" stroke-width="24" />
-      ${circles}
-      <text x="90" y="86" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="24" font-weight="800" fill="#2f124f">${safeCount + cautionCount + riskCount}</text>
-      <text x="90" y="106" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#7f7391">Reports</text>
+  els.donutLegend.innerHTML = `
+    <span><span class="legend-dot dot-green"></span> Safe (${safe})</span>
+    <span><span class="legend-dot dot-yellow"></span> Poor Lighting (${caution})</span>
+    <span><span class="legend-dot dot-red"></span> Risk (${risk})</span>
+  `;
+}
+
+function renderAreaTable(areaMap) {
+  els.areaSummaryTbody.innerHTML = '';
+
+  if (areaMap.size === 0) {
+    els.areaSummaryTbody.innerHTML = '<tr><td colspan="5">No community reports logged yet. Click the map to report an area.</td></tr>';
+    return;
+  }
+
+  areaMap.forEach((counts, areaName) => {
+    const net = counts.safe - (counts.risk * 1.5 + counts.caution * 0.8);
+    const statusBadge =
+      net >= 1
+        ? '<span class="badge badge-green">Mostly Well-Lit / Safe</span>'
+        : net >= -0.8
+        ? '<span class="badge badge-yellow">Mixed Conditions</span>'
+        : '<span class="badge badge-red">Caution Advised</span>';
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(areaName)}</strong></td>
+      <td>${counts.safe}</td>
+      <td>${counts.caution}</td>
+      <td>${counts.risk}</td>
+      <td>${statusBadge}</td>
+    `;
+    els.areaSummaryTbody.appendChild(tr);
+  });
+}
+
+function renderRecentReports(reports) {
+  const sorted = [...reports].sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
+  els.recentCountBadge.textContent = `${sorted.length} items`;
+  els.recentReportsList.innerHTML = '';
+
+  if (sorted.length === 0) {
+    els.recentReportsList.innerHTML = '<p class="form-helper">No community reports yet. Click any street on the map to add the first safety report.</p>';
+    return;
+  }
+
+  sorted.forEach((report) => {
+    const meta = CATEGORY_META[report.category] || CATEGORY_META['Poor Street Lighting'];
+    const catBadgeClass =
+      meta.markerColor === 'red'
+        ? 'badge-red'
+        : meta.markerColor === 'yellow'
+        ? 'badge-yellow'
+        : 'badge-green';
+
+    const statusBadge = report.isVerified
+      ? '<span class="badge badge-green">Reviewed</span>'
+      : '<span class="badge badge-neutral">Unverified</span>';
+
+    const dateLabel = report.createdAt
+      ? new Date(report.createdAt).toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      : 'Just now';
+
+    const item = document.createElement('div');
+    item.className = 'recent-item';
+    item.innerHTML = `
+      <div class="recent-item-top">
+        <span class="recent-item-title">${escapeHtml(report.locationName)}</span>
+        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+          <span class="badge ${catBadgeClass}">${escapeHtml(report.category)}</span>
+          ${statusBadge}
+        </div>
+      </div>
+      <p class="recent-item-desc">${escapeHtml(report.description)}</p>
+      <div class="recent-item-footer">
+        <span>Area: <strong>${escapeHtml(report.areaName)}</strong> &bull; ${escapeHtml(dateLabel)}</span>
+        <div class="recent-actions">
+          <button type="button" class="btn-link" data-locate="${escapeHtml(report.id)}">Locate on Map</button>
+          <button type="button" class="btn-link" data-verify="${escapeHtml(report.id)}" data-next="${!report.isVerified}">
+            ${report.isVerified ? 'Mark Unverified' : 'Mark Reviewed'}
+          </button>
+        </div>
+      </div>
     `;
 
-    legend.innerHTML = segments
-      .map(
-        (s) => `
-          <div class="donut-legend-item">
-            <span><i class="legend-dot" style="background:${s.color}"></i>${escapeHtml(s.label)}</span>
-            <strong>${s.count} (${Math.round((s.count / total) * 100)}%)</strong>
-          </div>
-        `
-      )
-      .join("");
-  }
-
-  /** Render horizontal bar chart by report category */
-  function renderCategoryBarChart() {
-    const container = $("category-bar-chart");
-    if (!container) return;
-
-    const categories = Object.keys(window.SheSafeMap.CATEGORY_META);
-    const counts = categories.map((cat) => ({
-      cat,
-      count: state.reports.filter((r) => r.category === cat).length,
-      meta: window.SheSafeMap.CATEGORY_META[cat]
-    }));
-    const maxCount = Math.max(1, ...counts.map((c) => c.count));
-
-    const colorMap = {
-      green: "#16a34a",
-      yellow: "#f59e0b",
-      red: "#ef4444"
-    };
-
-    container.innerHTML = counts
-      .map(
-        (c) => `
-          <div class="bar-row">
-            <span class="bar-label" title="${escapeHtml(c.cat)}">${escapeHtml(c.cat)}</span>
-            <div class="bar-track">
-              <div class="bar-fill" style="width:${(c.count / maxCount) * 100}%; background:${colorMap[c.meta.color]};"></div>
-            </div>
-            <span class="bar-count">${c.count}</span>
-          </div>
-        `
-      )
-      .join("");
-  }
-
-  /** Render safety index summary tiles grouped by neighborhood area */
-  function renderAreaSummary() {
-    const grid = $("area-summary-grid");
-    if (!grid) return;
-
-    const groups = {};
-    for (const r of state.reports) {
-      const area = r.area || "Campus Corridor";
-      if (!groups[area]) groups[area] = { safe: 0, risk: 0, score: 70 };
-      const meta = window.SheSafeMap.CATEGORY_META[r.category];
-      if (!meta) continue;
-      const delta = r.status === "verified" ? meta.verifiedDelta : meta.pendingDelta;
-      groups[area].score += delta;
-      if (meta.severity === "safe") groups[area].safe += 1;
-      else groups[area].risk += 1;
-    }
-
-    const entries = Object.entries(groups);
-    if (!entries.length) {
-      grid.innerHTML = `<p class="muted-text">No area summaries available yet.</p>`;
-      return;
-    }
-
-    grid.innerHTML = entries
-      .map(([area, info]) => {
-        const clamped = Math.max(10, Math.min(98, Math.round(info.score)));
-        const pillStyle =
-          clamped >= 75
-            ? "background:#dcfce7;color:#15803d;"
-            : clamped >= 50
-              ? "background:#fef3c7;color:#b45309;"
-              : "background:#fee2e2;color:#b91c1c;";
-        return `
-          <div class="area-tile">
-            <div class="area-tile-top">
-              <h4>${escapeHtml(area)}</h4>
-              <span class="area-score-pill" style="${pillStyle}">${clamped}/100</span>
-            </div>
-            <p>${info.safe} safe location${info.safe === 1 ? "" : "s"} · ${info.risk} caution/risk report${info.risk === 1 ? "" : "s"}</p>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
-  /** Render searchable & filterable recently updated reports feed */
-  function renderRecentReports() {
-    const listEl = $("recent-reports-list");
-    if (!listEl) return;
-
-    const query = ($("reports-search")?.value || "").trim().toLowerCase();
-    const filter = $("reports-status-filter")?.value || "all";
-
-    const filtered = state.reports.filter((r) => {
-      const meta = window.SheSafeMap.CATEGORY_META[r.category] || { severity: "caution" };
-      if (filter === "safe" && meta.severity !== "safe") return false;
-      if (filter === "caution" && meta.severity !== "caution") return false;
-      if (filter === "risk" && meta.severity !== "risk") return false;
-      if (filter === "pending_review" && r.status !== "pending_review") return false;
-      if (filter === "sample" && !r.isSample) return false;
-      if (query) {
-        const hay = `${r.locationName} ${r.category} ${r.area} ${r.description}`.toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
-      return true;
+    item.querySelector('[data-locate]')?.addEventListener('click', () => {
+      document.getElementById('explore-map')?.scrollIntoView({ behavior: 'smooth' });
+      setTimeout(() => focusReportMarker(report.id), 300);
     });
 
-    if (!filtered.length) {
-      listEl.innerHTML = `<p class="muted-text">No reports match your current filter.</p>`;
-      return;
-    }
-
-    listEl.innerHTML = filtered
-      .map((r) => {
-        const meta = window.SheSafeMap.CATEGORY_META[r.category] || { severity: "caution" };
-        const statusChip = r.isSample
-          ? `<span class="status-chip status-sample">Fictional Sample</span>`
-          : r.status === "verified"
-            ? `<span class="status-chip status-verified">Verified</span>`
-            : `<span class="status-chip status-pending">Pending Review</span>`;
-
-        const publicDesc = r.sensitive && !r.isSample
-          ? "Sensitive report: detailed text hidden publicly until reviewed by moderators."
-          : r.description;
-
-        const modButtons = state.moderatorMode
-          ? `
-            ${r.status !== "verified" ? `<button type="button" class="btn btn-sm btn-soft" data-mod-action="verify" data-id="${escapeHtml(r.id)}">Approve</button>` : ""}
-            <button type="button" class="btn btn-sm btn-outline" data-mod-action="remove" data-id="${escapeHtml(r.id)}">Remove</button>
-          `
-          : "";
-
-        return `
-          <article class="report-item sev-${meta.severity}">
-            <div class="report-item-body">
-              <div class="report-item-top">
-                <strong>${escapeHtml(r.locationName)}</strong>
-                <span class="popup-tag ${meta.severity}">${escapeHtml(r.category)}</span>
-                ${statusChip}
-              </div>
-              <p>${escapeHtml(publicDesc)}</p>
-              <div class="report-item-meta">${escapeHtml(r.area || "Campus Corridor")} · Updated ${formatDate(r.createdAt)}</div>
-            </div>
-            <div class="report-item-actions">
-              <button type="button" class="btn btn-sm btn-outline" data-focus-report="${escapeHtml(r.id)}">View on Map</button>
-              ${modButtons}
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-  }
-
-  /** Refresh KPIs, charts, area grid, and recent report list */
-  function renderDashboard() {
-    let safeCount = 0;
-    let cautionCount = 0;
-    let riskCount = 0;
-    let pendingCount = 0;
-
-    for (const r of state.reports) {
-      const meta = window.SheSafeMap.CATEGORY_META[r.category];
-      if (!meta) continue;
-      if (meta.severity === "safe") safeCount += 1;
-      else if (meta.severity === "caution") cautionCount += 1;
-      else riskCount += 1;
-      if (r.status === "pending_review") pendingCount += 1;
-    }
-
-    const total = state.reports.length;
-    const riskTotal = cautionCount + riskCount;
-
-    $("hero-total-reports").textContent = total;
-    $("hero-safe-count").textContent = safeCount;
-    $("hero-risk-count").textContent = riskTotal;
-
-    $("dash-total-reports").textContent = total;
-    $("dash-safe-reports").textContent = safeCount;
-    $("dash-risk-reports").textContent = riskTotal;
-    $("dash-pending-reports").textContent = pendingCount;
-
-    const sampleCount = state.reports.filter((r) => r.isSample).length;
-    $("dash-sample-note").textContent = sampleCount
-      ? `Includes ${sampleCount} fictional sample record${sampleCount === 1 ? "" : "s"}`
-      : "All live community reports";
-
-    renderDonutChart(safeCount, cautionCount, riskCount);
-    renderCategoryBarChart();
-    renderAreaSummary();
-    renderRecentReports();
-  }
-
-  /** Reload all reports from Firebase/localStorage and update map + route + dashboard */
-  async function refreshAllData() {
-    state.reports = await window.SheSafeFirebase.fetchReports();
-    window.SheSafeMap.renderMarkers(state.reports, state.mapFilter);
-    renderDashboard();
-    const startVal = $("start-location")?.value || "College";
-    const endVal = $("end-location")?.value || "PG / Hostel";
-    updateRouteComparison(startVal, endVal);
-  }
-
-  /** Bind UI event listeners */
-  function bindEvents() {
-    // Mobile nav toggle
-    const mobileBtn = $("mobile-menu-btn");
-    const mainNav = $("main-nav");
-    mobileBtn?.addEventListener("click", () => {
-      const isOpen = mainNav.classList.toggle("open");
-      mobileBtn.setAttribute("aria-expanded", String(isOpen));
-    });
-    mainNav?.querySelectorAll("a").forEach((a) => {
-      a.addEventListener("click", () => {
-        mainNav.classList.remove("open");
-        mobileBtn?.setAttribute("aria-expanded", "false");
-        mainNav.querySelectorAll("a").forEach((l) => l.classList.remove("active"));
-        a.classList.add("active");
-      });
+    item.querySelector('[data-verify]')?.addEventListener('click', async (e) => {
+      const nextState = e.currentTarget.dataset.next === 'true';
+      await toggleReportVerification(report.id, nextState);
     });
 
-    // Route search form
-    $("route-search-form")?.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      const start = $("start-location").value.trim();
-      const end = $("end-location").value.trim();
-      if (!start || !end) {
-        showToast("Please enter both starting location and destination.", "warning");
-        return;
-      }
-      updateRouteComparison(start, end, { scrollToMap: true });
-      showToast("Updated Fastest vs. Safest route comparison.", "success");
+    els.recentReportsList.appendChild(item);
+  });
+}
+
+/* ==========================================================================
+   Optional Firebase Authentication Modal
+   ========================================================================== */
+
+function bindAuthEvents() {
+  const openModal = () => {
+    els.authModal.classList.remove('hidden');
+    els.authFeedback.classList.add('hidden');
+  };
+  const closeModal = () => els.authModal.classList.add('hidden');
+
+  els.authOpenBtn?.addEventListener('click', openModal);
+  els.reportSigninTrigger?.addEventListener('click', openModal);
+  els.authCloseBtn?.addEventListener('click', closeModal);
+  els.authModal?.addEventListener('click', (e) => {
+    if (e.target === els.authModal) closeModal();
+  });
+
+  els.authTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      els.authTabs.forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      authMode = tab.dataset.authTab;
+      els.authSubmitBtn.textContent = authMode === 'signup' ? 'Create Account' : 'Sign In';
+      els.authFeedback.classList.add('hidden');
     });
+  });
 
-    $("swap-locations-btn")?.addEventListener("click", () => {
-      const s = $("start-location");
-      const e = $("end-location");
-      const tmp = s.value;
-      s.value = e.value;
-      e.value = tmp;
-    });
-
-    $("load-demo-btn")?.addEventListener("click", () => {
-      $("start-location").value = "College";
-      $("end-location").value = "PG / Hostel";
-      updateRouteComparison("College", "PG / Hostel", { scrollToMap: true });
-      showToast("Loaded fictional demo route: College → PG / Hostel.", "success");
-    });
-
-    // Map marker filters
-    document.querySelectorAll("[data-map-filter]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("[data-map-filter]").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.mapFilter = btn.dataset.mapFilter;
-        window.SheSafeMap.renderMarkers(state.reports, state.mapFilter);
-      });
-    });
-
-    // Pick-on-map mode toggle
-    $("pick-on-map-btn")?.addEventListener("click", (ev) => {
-      state.pickMode = !state.pickMode;
-      window.SheSafeMap.setPickMode(state.pickMode);
-      ev.currentTarget.setAttribute("aria-pressed", String(state.pickMode));
-      ev.currentTarget.textContent = state.pickMode ? "Click Anywhere on Map..." : "+ Click Map to Report";
-      if (state.pickMode) {
-        showToast("Click any point on the map to fill coordinates in the Report form.", "info");
-      }
-    });
-
-    $("reset-map-view-btn")?.addEventListener("click", () => {
-      window.SheSafeMap.fitActiveRoutes();
-    });
-
-    // Report form helpers
-    $("report-description")?.addEventListener("input", (ev) => {
-      $("desc-char-counter").textContent = `${ev.target.value.length} / 400`;
-    });
-
-    $("pick-location-jump-btn")?.addEventListener("click", () => {
-      state.pickMode = true;
-      window.SheSafeMap.setPickMode(true);
-      const toggleBtn = $("pick-on-map-btn");
-      if (toggleBtn) {
-        toggleBtn.setAttribute("aria-pressed", "true");
-        toggleBtn.textContent = "Click Anywhere on Map...";
-      }
-      $("map-section")?.scrollIntoView({ behavior: "smooth" });
-      showToast("Click a point on the map to auto-fill Latitude & Longitude.", "info");
-    });
-
-    $("use-map-center-btn")?.addEventListener("click", () => {
-      const c = window.SheSafeMap.getCenter();
-      $("report-lat").value = c.lat.toFixed(5);
-      $("report-lng").value = c.lng.toFixed(5);
-      window.SheSafeMap.setPickedLocation(c.lat, c.lng, true);
-      showToast("Filled current map center coordinates.", "success");
-    });
-
-    $("use-gps-btn")?.addEventListener("click", () => {
-      if (!navigator.geolocation) {
-        showToast("Geolocation is not supported in this browser.", "warning");
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude } = pos.coords;
-          $("report-lat").value = latitude.toFixed(5);
-          $("report-lng").value = longitude.toFixed(5);
-          window.SheSafeMap.setPickedLocation(latitude, longitude, true);
-          window.SheSafeMap.focusReport({ lat: latitude, lng: longitude });
-          showToast("Current location filled into the report form.", "success");
-        },
-        () => showToast("Location permission denied. You can click the map instead.", "warning")
-      );
-    });
-
-    // Optional Gemini Draft Triage
-    $("ai-triage-btn")?.addEventListener("click", async () => {
-      const locationName = $("report-location-name").value.trim();
-      const category = $("report-category").value;
-      const description = $("report-description").value.trim();
-      const outBox = $("ai-triage-result");
-
-      if (!description && !locationName) {
-        showToast("Type a location name and description first.", "warning");
-        return;
-      }
-
-      outBox.classList.remove("hidden");
-      outBox.textContent = "Checking draft for privacy & category fit...";
-      try {
-        const res = await window.SheSafeGemini.triageReportDraft({ locationName, category, description });
-        outBox.textContent = res.text;
-        if (!category && res.suggestedCategory) {
-          $("report-category").value = res.suggestedCategory;
-        }
-        showToast(res.source === "gemini" ? "Gemini draft review complete." : "Local privacy check complete.", "success");
-      } catch (err) {
-        outBox.textContent = `Could not reach Gemini API: ${err.message}\nFalling back to local check...`;
-        showToast("Gemini call failed — check API settings.", "warning");
-      }
-    });
-
-    // Submit community report
-    $("report-form")?.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const errBox = $("report-form-error");
-      errBox.classList.add("hidden");
-
-      // Light anti-spam cooldown (4 seconds)
-      if (Date.now() - state.lastSubmitAt < 4000) {
-        errBox.textContent = "Please wait a few seconds before submitting another report.";
-        errBox.classList.remove("hidden");
-        return;
-      }
-
-      const submitBtn = $("submit-report-btn");
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Submitting...";
-
-      try {
-        const created = await window.SheSafeFirebase.submitReport({
-          locationName: $("report-location-name").value,
-          category: $("report-category").value,
-          description: $("report-description").value,
-          lat: $("report-lat").value,
-          lng: $("report-lng").value,
-          sensitive: $("report-sensitive").checked
-        });
-
-        state.lastSubmitAt = Date.now();
-        ev.target.reset();
-        $("desc-char-counter").textContent = "0 / 400";
-        $("ai-triage-result")?.classList.add("hidden");
-
-        await refreshAllData();
-        window.SheSafeMap.focusReport(created);
-        showToast(
-          `Report saved (${created.storage === "firestore" ? "Firestore" : "Local Demo"}) with status Pending Review.`,
-          "success"
-        );
-      } catch (err) {
-        errBox.textContent = err.message || "Could not submit report. Please check all fields.";
-        errBox.classList.remove("hidden");
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Submit Community Report";
-      }
-    });
-
-    // Optional Gemini Route Safety Briefing
-    $("generate-briefing-btn")?.addEventListener("click", async () => {
-      if (!state.currentComparison) return;
-      const out = $("ai-briefing-output");
-      const btn = $("generate-briefing-btn");
-      out.classList.remove("hidden");
-      out.textContent = "Preparing safety briefing...";
-      btn.disabled = true;
-
-      try {
-        const result = await window.SheSafeGemini.generateRouteBriefing(state.currentComparison);
-        out.textContent = result.text;
-        showToast(
-          result.source === "gemini" ? "Gemini safety briefing generated." : "Local preview briefing ready.",
-          "success"
-        );
-      } catch (err) {
-        out.textContent = `Gemini API error: ${err.message}\nTip: Clear your key in Settings to use Local Preview mode.`;
-        showToast("Gemini briefing failed. Check Settings.", "error");
-      } finally {
-        btn.disabled = false;
-      }
-    });
-
-    // Dashboard search, filter & demo moderator toggle
-    $("reports-search")?.addEventListener("input", renderRecentReports);
-    $("reports-status-filter")?.addEventListener("change", renderRecentReports);
-    $("demo-moderator-toggle")?.addEventListener("change", (ev) => {
-      state.moderatorMode = ev.target.checked;
-      renderRecentReports();
-      showToast(
-        state.moderatorMode
-          ? "Demo Moderator Mode ON — you can approve or remove pending reports."
-          : "Demo Moderator Mode OFF.",
-        "info"
-      );
-    });
-
-    // Delegated actions inside Recent Reports list
-    $("recent-reports-list")?.addEventListener("click", async (ev) => {
-      const focusBtn = ev.target.closest("[data-focus-report]");
-      if (focusBtn) {
-        const found = state.reports.find((r) => r.id === focusBtn.dataset.focusReport);
-        if (found) {
-          $("map-section")?.scrollIntoView({ behavior: "smooth" });
-          window.SheSafeMap.focusReport(found);
-        }
-        return;
-      }
-
-      const modBtn = ev.target.closest("[data-mod-action]");
-      if (modBtn) {
-        const id = modBtn.dataset.id;
-        const action = modBtn.dataset.modAction;
-        try {
-          await window.SheSafeFirebase.updateReportStatus(id, action === "verify" ? "verified" : "removed");
-          await refreshAllData();
-          showToast(action === "verify" ? "Report approved and score recalculated." : "Report removed.", "success");
-        } catch (err) {
-          showToast(err.message || "Moderation update failed.", "error");
-        }
-      }
-    });
-
-    // Modals close buttons & backdrop clicks
-    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
-    });
-    document.querySelectorAll(".modal-backdrop").forEach((bd) => {
-      bd.addEventListener("click", (ev) => {
-        if (ev.target === bd) bd.classList.add("hidden");
-      });
-    });
-
-    // Auth modal controls
-    $("auth-btn")?.addEventListener("click", () => openModal("auth-modal"));
-    document.querySelectorAll(".auth-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".auth-tab").forEach((t) => t.classList.remove("active"));
-        tab.classList.add("active");
-        state.authMode = tab.dataset.authMode;
-        $("auth-submit-btn").textContent = state.authMode === "signup" ? "Create Account" : "Sign In";
-      });
-    });
-
-    $("auth-form")?.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const errEl = $("auth-error");
-      errEl.classList.add("hidden");
-      try {
-        const email = $("auth-email").value.trim();
-        const pass = $("auth-password").value;
-        if (state.authMode === "signup") {
-          await window.SheSafeFirebase.signUp(email, pass);
-        } else {
-          await window.SheSafeFirebase.signIn(email, pass);
-        }
-        ev.target.reset();
-        closeModal("auth-modal");
-        showToast("Signed in successfully.", "success");
-      } catch (err) {
-        errEl.textContent = err.message || "Authentication failed.";
-        errEl.classList.remove("hidden");
-      }
-    });
-
-    $("auth-signout-btn")?.addEventListener("click", async () => {
-      await window.SheSafeFirebase.signOut();
-      closeModal("auth-modal");
-      showToast("Signed out.", "info");
-    });
-
-    // AI Settings modal controls
-    const openAiModal = () => {
-      const cfg = window.SheSafeGemini.getConfig();
-      $("gemini-proxy-url").value = cfg.proxyUrl;
-      $("gemini-api-key").value = cfg.apiKey;
-      openModal("ai-modal");
-    };
-    $("open-ai-settings-btn")?.addEventListener("click", openAiModal);
-    $("configure-ai-inline-btn")?.addEventListener("click", openAiModal);
-
-    $("ai-settings-form")?.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      window.SheSafeGemini.saveConfig({
-        proxyUrl: $("gemini-proxy-url").value,
-        apiKey: $("gemini-api-key").value
-      });
-      updateStatusBadges();
-      closeModal("ai-modal");
-      showToast(`AI mode updated: ${window.SheSafeGemini.getModeLabel()}.`, "success");
-    });
-
-    $("clear-ai-settings-btn")?.addEventListener("click", () => {
-      window.SheSafeGemini.clearConfig();
-      $("gemini-proxy-url").value = "";
-      $("gemini-api-key").value = "";
-      updateStatusBadges();
-      closeModal("ai-modal");
-      showToast("Switched to offline Local Preview mode.", "info");
-    });
-  }
-
-  /** Sync auth button and modal view with current Firebase/Demo user */
-  function setupAuthListener() {
-    window.SheSafeFirebase.onAuthChange((user) => {
-      const btn = $("auth-btn");
-      const outView = $("auth-signed-out-view");
-      const inView = $("auth-signed-in-view");
-      if (user) {
-        btn.textContent = user.email.split("@")[0];
-        outView.classList.add("hidden");
-        inView.classList.remove("hidden");
-        $("auth-user-email").textContent = user.email;
-        $("auth-user-mode").textContent = user.isDemo
-          ? "Local Demo session (configure Firebase for real auth)."
-          : "Authenticated via Firebase Authentication.";
+  els.authForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.authFeedback.classList.add('hidden');
+    try {
+      const email = els.authEmail.value.trim();
+      const password = els.authPassword.value;
+      if (authMode === 'signup') {
+        await signUpWithEmail(email, password);
       } else {
-        btn.textContent = "Sign In";
-        outView.classList.remove("hidden");
-        inView.classList.add("hidden");
+        await signInWithEmail(email, password);
       }
-    });
+      els.authForm.reset();
+      showFeedback(els.authFeedback, 'Signed in successfully!', 'success');
+    } catch (err) {
+      showFeedback(els.authFeedback, err.message || 'Authentication failed.', 'error');
+    }
+  });
+
+  els.googleSigninBtn?.addEventListener('click', async () => {
+    els.authFeedback.classList.add('hidden');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      showFeedback(els.authFeedback, err.message, 'error');
+    }
+  });
+
+  els.signoutBtn?.addEventListener('click', async () => {
+    await signOutUser();
+  });
+}
+
+function updateAuthUI(user) {
+  if (user) {
+    els.authBtnLabel.textContent = 'Account';
+    els.authSignedInView.classList.remove('hidden');
+    els.authForm.classList.add('hidden');
+    els.authUserEmail.textContent = `${user.email}${user.isDemo ? ' (Local Mode)' : ''}`;
+  } else {
+    els.authBtnLabel.textContent = 'Sign In';
+    els.authSignedInView.classList.add('hidden');
+    els.authForm.classList.remove('hidden');
   }
+}
 
-  /** Boot sequence */
-  async function initApp() {
-    bindEvents();
-    setupAuthListener();
-
-    // Initialize Leaflet interactive map
-    window.SheSafeMap.initMap({
-      onPickLocation: (lat, lng, wasPickMode) => {
-        $("report-lat").value = lat.toFixed(5);
-        $("report-lng").value = lng.toFixed(5);
-        if (wasPickMode) {
-          state.pickMode = false;
-          window.SheSafeMap.setPickMode(false);
-          const toggleBtn = $("pick-on-map-btn");
-          if (toggleBtn) {
-            toggleBtn.setAttribute("aria-pressed", "false");
-            toggleBtn.textContent = "+ Click Map to Report";
-          }
-          showToast("Location selected! Complete the form below to submit.", "success");
-        }
-      }
-    });
-
-    // Initialize Firebase (gracefully falls back to Local Demo Mode)
-    await window.SheSafeFirebase.init();
-    updateStatusBadges();
-
-    // Load reports, draw markers, run College -> PG / Hostel demo comparison
-    await refreshAllData();
-  }
-
-  document.addEventListener("DOMContentLoaded", initApp);
-})();
+document.addEventListener('DOMContentLoaded', bootstrap);
